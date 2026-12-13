@@ -1,0 +1,56 @@
+#pragma once
+#include "smooth.h"
+#include "art.h"
+#include <cstring>
+#include <memory>
+#include <new>
+
+namespace drift {
+// Existing numeric IDs are part of the INI and controller protocol.
+enum class Scene { Harbor, Station, Tide, Aurora, Silk, Eclipse, Koi, Sect, Moonvale, Count };
+constexpr int sceneCount=int(Scene::Count);
+inline bool validScene(int id) { return unsigned(id)<unsigned(sceneCount); }
+struct SceneDef {
+    const wchar_t* id;
+    const wchar_t* name;
+    bool smooth;
+    int width,height;
+    bool (*base)(Color*);
+    void (*animate)(Color*, double, int);
+};
+const SceneDef& sceneDef(Scene id);
+void moonvaleBase(Canvas c);
+void moonvaleFrame(Canvas c,double seconds,int density);
+void sectFrame(Color* frame,double seconds,int density);
+
+struct World {
+    // Reuse one allocation for the active style. There is no cache of all scenes.
+    std::unique_ptr<Color[]> storage;
+    Color* background=nullptr;
+    Color* frame=nullptr;
+    Scene scene = Scene::Harbor;
+    bool smooth() const { return sceneDef(scene).smooth; }
+    int width() const { return sceneDef(scene).width; }
+    int height() const { return sceneDef(scene).height; }
+    size_t count() const { return size_t(width())*height(); }
+    bool reset(Scene id) {
+        if(!validScene(int(id))) return false;
+        auto& def=sceneDef(id);
+        // A failed resource load must leave the previous scene usable.
+        if(!storage || def.width!=width() || def.height!=height()) {
+            const size_t n=size_t(def.width)*def.height;
+            std::unique_ptr<Color[]> next(new(std::nothrow) Color[2*n]);
+            if(!next || !def.base(next.get())) return false;
+            storage.swap(next);
+            background=storage.get();
+            frame=background+n;
+        } else if(id!=scene && !def.base(background)) return false;
+        scene=id;
+        return true;
+    }
+    void render(double seconds, int density) {
+        std::memcpy(frame, background, count()*sizeof(Color));
+        sceneDef(scene).animate(frame, seconds, density);
+    }
+};
+} // namespace drift

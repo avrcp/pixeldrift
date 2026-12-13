@@ -1,0 +1,4 @@
+#include <windows.h>
+201 RCDATA "sect.bin"
+202 RCDATA "portrait.bin"
+203 RCDATA "chibi.bin"

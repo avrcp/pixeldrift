@@ -1,0 +1,51 @@
+# Local build, profiling and delivery directories
+/build/
+/work/
+/outputs/
+/dist/
+/out/
+/.vs/
+
+# MSVC and generated assets
+*.exe
+*.obj
+*.o
+*.res
+*.lib
+*.exp
+*.dll
+*.pdb
+*.ilk
+*.idb
+*.ipch
+*.pch
+*.tlog
+*.sbr
+*.VC.db
+*.VC.opendb
+*.vcxproj.user
+blit_vs.h
+blit_ps.h
+chibi.bin
+portrait.bin
+sect.bin
+
+# Temporary frames, archives, and logs
+*.raw
+*.bgrx
+*.dmp
+*.log
+*.zip
+*.7z
+__pycache__/
+*.pyc
+
+# Machine settings and credentials
+PixelDrift.ini
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+Thumbs.db
+Desktop.ini
