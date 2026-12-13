@@ -217,6 +217,7 @@ void companion(Sprite& s,const PetPose& p,int top) {
         const float perch=p.perch, arc=4*perch*(1-perch);
         x+=ir((46-x)*perch);
         y=std::max(9,y+ir((top+15-y)*perch-10*arc));
+        x-=ir(p.windX*9.f); y-=ir(p.windY*6.f);
         const float fold=unit((perch-.9f)*10);
         int w=4+ir((2-fold)*std::sin(10.7f*p.time)-fold);
         if(arc>.1f) {
@@ -289,6 +290,161 @@ void backlight(Sprite& s,Color color,float strength) {
     }
 }
 
+float ease(float v) { const float a=unit(v); return a*a*(3.f-2.f*a); }
+
+// Speed lines trail the sitter while her window is dragged. They follow the
+// dominant axis of travel and lengthen with speed.
+void streaks(Sprite& s,const PetPose& p) {
+    const bool across=std::abs(p.windX)>=std::abs(p.windY);
+    const float speed=unit(across?std::abs(p.windX):std::abs(p.windY));
+    if(speed<.05f) return;
+    const auto& tone=palette(p);
+    const bool back=(across?p.windX:p.windY)<0.f;
+    const int reach=ir(5+29*speed);
+    constexpr int slots[]{26,48,70,92,108};
+    for(int i=0;i<5;++i) {
+        const int length=ir(reach*(.55f+.45f*float(std::abs(std::sin(i*2.1f+p.time*7.f)))));
+        for(int k=0;k<length;++k) {
+            const float a=speed*(1.f-float(k)/float(length))*(.5f+.2f*(i%2));
+            const Color col=k%3?white:tone.bright;
+            if(across) s.blend(back?157-k:4+k,slots[i]+ir(p.windY*6.f),col,a);
+            else s.blend(slots[i]+ir(p.windX*8.f),back?116-k:4+k,col,a);
+        }
+    }
+}
+
+// A greeting opens a formation behind the sitter. The ring is a wide oval
+// so it clears the canvas: it passes behind the topknot and the robes, and
+// its ends, lower seals and spokes show on either side of her. Twelve runes
+// turn one way and a dotted ring turns the other before the array closes.
+void formation(Sprite& s,const PetPose& p) {
+    const float age=p.auraAge;
+    if(age<0) return;
+    const auto& tone=palette(p);
+    const float open=ease(age/.42f), fade=1.f-ease((age-.72f)/.9f);
+    if(fade<=0) return;
+    const float spin=age*1.3f, rx=44+17*open, ry=rx*.6f;
+    s.glow(68,47,ir(26+12*open),ir(22+10*open),tone.mint,34*fade*open);
+    const auto rim=[&](float a,float kx,float ky) {
+        return Point{68+ir(std::cos(a)*kx),47+ir(std::sin(a)*ky)};
+    };
+    for(int k=0;k<4;++k) {
+        const float a=spin*.5f+k*1.5707963f+.7853982f;
+        for(int r=14;r<int(rx);r+=2) {
+            const Point q=rim(a,float(r),float(r)*.6f);
+            s.blend(q.x,q.y,tone.bright,fade*.3f*(1.f-float(r)/rx));
+        }
+    }
+    for(int k=0;k<12;++k) {
+        const float a=spin+k*.5235988f;
+        const Point q=rim(a,rx,ry), out=rim(a,rx+2,ry+1.5f);
+        s.blend(q.x,q.y,white,fade*.9f);
+        s.blend(out.x,out.y,k%3?tone.bright:goldLight,fade*.85f);
+        if(k%3==0) s.star(q.x,q.y,goldLight,2);
+    }
+    for(int k=0;k<32;++k) {
+        const Point q=rim(-spin*1.6f+k*.19634954f,rx-6,ry-4);
+        s.blend(q.x,q.y,goldLight,fade*(k%2?.75f:.45f));
+    }
+    // Four bright seals mark the ends of the oval and its lower diagonals.
+    for(int k=0;k<4;++k) {
+        const float side=k<2?1.f:-1.f;
+        const int x=68+ir(side*(k%2?rx*.7f:rx)), y=47+ir(k%2?ry*.7f:0.f);
+        s.glow(x,y,6,6,k%2?tone.bright:goldLight,70*fade);
+        s.star(x,y,k%2?tone.bright:goldLight,2+ir(fade));
+    }
+}
+
+// At a sustained typing rhythm five lotus petals circle the sitter. The
+// upper arc passes behind her and is drawn first; the lower arc is in front.
+// The oval is flat so its lower arc crosses her robes above the keyboard,
+// which is drawn later and would hide it.
+void orbit(Sprite& s,const PetPose& p,bool front) {
+    const float strength=unit((p.rhythm-.18f)*2.2f);
+    if(strength<=0) return;
+    for(int k=0;k<5;++k) {
+        const float a=p.time*2.1f+k*1.2566371f, ca=std::cos(a), sa=std::sin(a);
+        if((sa>0)!=front) continue;
+        const int x=68+ir(46*ca), y=44+ir(24*sa);
+        const float fade=strength*(front?1.f:.8f);
+        // Blush and rose lotus pink alternate. Both stay clear of the mint,
+        // cream and lavender robes and of the dark hair and water.
+        const Color petal=k%2?0xffffb8b0u:0xffe87884u, heart=k%2?white:0xffffd0ccu;
+        // A five by four petal with a pale heart, coral tips and a dark
+        // underside, as large as a heart, so it reads over robes and water.
+        s.blend(x+1,y,heart,fade); s.blend(x+2,y,petal,fade); s.blend(x+3,y,petal,fade);
+        for(int i=0;i<5;++i) s.blend(x+i,y+1,petal,fade);
+        for(int i=1;i<4;++i) s.blend(x+i,y+2,petal,fade*.9f);
+        for(int i=1;i<4;++i) s.blend(x+i,y+3,0xff8a5a58u,fade*.7f);
+        s.blend(x-ir(ca*1.5f),y+1-ir(sa*1.2f),0xff9c8cu,fade);
+        s.blend(x+4+ir(ca*1.5f),y+1+ir(sa*1.2f),0xff9c8cu,fade);
+    }
+}
+
+// The palm lotus flares for a moment each time a spark arrives from a key.
+constexpr float sparkFlight=.42f;
+float lotusFlare(const PetPose& p) {
+    float flare=0;
+    if(p.quiet) return flare;
+    for(float age:p.echoes) if(age>=sparkFlight) flare=std::max(flare,1.f-unit((age-sparkFlight)/.13f));
+    return flare;
+}
+
+// Every keystroke sends a gold spark from its keycap up to the palm lotus.
+// Gold and ivory stay readable over both the dark keys and the mint robe.
+void sparks(Sprite& s,const PetPose& p,int top) {
+    if(p.quiet) return;
+    const auto& tone=palette(p);
+    const int ly=top+62;
+    for(int i=0;i<6;++i) {
+        const float age=p.echoes[i];
+        if(age<0 || age>=sparkFlight) continue;
+        const int kx=16+(i<3?i+1:i+6)*8;
+        // The path bows upward so it clears the folded hands.
+        const auto at=[&](float u) {
+            return Point{kx+ir((68-kx)*u),94+ir((ly-94)*u-9.f*std::sin(u*3.14159265f))};
+        };
+        for(int k=5;k>=1;--k) {
+            const Point q=at(unit((age-k*.028f)/sparkFlight));
+            s.blend(q.x,q.y,k<4?goldLight:tone.mint,(1.f-k/6.f)*.9f);
+            if(k==1) s.blend(q.x,q.y+1,goldLight,.5f);
+        }
+        const Point head=at(age/sparkFlight);
+        s.glow(head.x,head.y,5,5,goldLight,110);
+        for(int k:{1,2}) {
+            const int d=k==2?1:0;
+            const float a=k==1?.82f:.42f;
+            s.blend(head.x+d,head.y,goldLight,a); s.blend(head.x-d,head.y,goldLight,a);
+            s.blend(head.x,head.y+d,goldLight,a); s.blend(head.x,head.y-d,goldLight,a);
+        }
+        s.blend(head.x,head.y,white,1.f);
+    }
+}
+
+// She hums a short phrase once the butterfly has gone: five quavers rise
+// beside the right ribbon, each swaying as it fades. The glyph is doubled so
+// it stays legible at the small window size, with a soft shadow for contrast.
+constexpr char quaver[][5]={"..#.",".##.",".#..",".#..",".##.","###.","##.."};
+void notes(Sprite& s,const PetPose& p) {
+    if(p.hum<0) return;
+    const auto& tone=palette(p);
+    for(int k=0;k<5;++k) {
+        const float age=p.hum-k*1.05f;
+        if(age<0 || age>=1.9f) continue;
+        const float u=age/1.9f, fade=unit(7.f*std::min(u,1.f-u));
+        const int x=86+ir(5.f*std::sin(age*3.1f+k)), y=31-ir(17.f*u);
+        for(int j=0;j<7;++j) for(int i=0;i<4;++i) {
+            if(quaver[j][i]=='.') continue;
+            const Color col=j<4?0xfffff6e9u:j==4?0xffffd0c4u:0xffff9c8cu;
+            for(int v=0;v<2;++v) for(int h=0;h<2;++h) {
+                s.blend(x+i*2+h+1,y+j*2+v+1,0xff5a2a44u,fade*.42f);
+                s.blend(x+i*2+h,y+j*2+v,j<4?white:col,fade);
+            }
+        }
+        if(k==4) s.blend(x-2,y+2,tone.bright,fade*.8f);
+    }
+}
+
 void immortal(Sprite& s,const PetPose& p) {
     const auto* hero=chibi();
     if(!hero) return;
@@ -300,6 +456,7 @@ void immortal(Sprite& s,const PetPose& p) {
     const auto& tone=palette(p);
     const float breath=.5f+.5f*std::sin(t*2);
     backlight(s,tone.mint,std::clamp(34+32*energy-14*p.sleep,0.f,66.f));
+    streaks(s,p);
     s.glow(cx,82,38,5,tone.mint,62+30*breath+47*energy);
     // Broken arcs with circulating gold markers, inked behind the sitter.
     float a=t*.16f;
@@ -311,6 +468,8 @@ void immortal(Sprite& s,const PetPose& p) {
         if(i%32==0) s.star(x,y,tone.bright,2);
         const float x1=u*cs-v*sn;v=u*sn+v*cs;u=x1;
     }
+    formation(s,p);
+    orbit(s,p,false);
     blossom(s,p);
     for(int y=0;y<ChibiSize;++y) {
         auto* row=&s.a[size_t(y+top)*sw+cx-ChibiSize/2];
@@ -320,14 +479,19 @@ void immortal(Sprite& s,const PetPose& p) {
         }
     }
     expression(s,p,top);
+    orbit(s,p,true);
+    sparks(s,p,top);
+    notes(s,p);
     for(int side:{-1,1}) {
-        int x=cx+side*29+wind,y=29+rise+ir(3*std::sin(t*2+side*1.3f));
+        int x=cx+side*29+wind-ir(p.windX*5.f),y=29+rise+ir(3*std::sin(t*2+side*1.3f))-ir(p.windY*4.f);
         s.star(x,y,goldLight,ir(2+std::sin(t*3+side)+energy));
         s.dot(x+side*4,y+5,tone.mint);
     }
     // The palm lotus unfurls from a small bud when the player types a run.
     const int ly=top+62;
-    s.glow(cx,ly,10,9,tone.mint,21+28*breath+74*energy);
+    const float flare=lotusFlare(p);
+    s.glow(cx,ly,10,9,tone.mint,21+28*breath+74*energy+72*flare);
+    if(flare>.05f) s.star(cx,ly-1,goldLight,2+ir(flare));
     if(energy>.02f) {
         for(int k=-2;k<=2;++k) {
             int x=cx+ir(k*(2+1.5f*energy)),y=ly-ir((8-std::abs(k)*2)*energy);
@@ -375,6 +539,17 @@ SwordPose pixelSword(const PetPose& p,bool right) {
         const float dy=-std::sqrt(1-dx*dx);
         pose.x+=36*(pose.dx-dx);
         pose.y+=36*(pose.dy-dy)+12*bow;
+        pose.dx=dx;
+        pose.dy=dy;
+    }
+    // Between strikes an idle sword twirls about its guard: out, in, out.
+    const float twirl=(p.flourish<1?unit(p.flourish):0.f)*(1-std::max({strike,travel,bow}));
+    if(twirl>0) {
+        const float angle=(right?1.f:-1.f)*.52f*std::sin(9.424778f*twirl)*(1.f-twirl*.62f);
+        const float cs=std::cos(angle),sn=std::sin(angle);
+        const float dx=pose.dx*cs-pose.dy*sn,dy=pose.dx*sn+pose.dy*cs;
+        pose.x+=36*(pose.dx-dx);
+        pose.y+=36*(pose.dy-dy);
         pose.dx=dx;
         pose.dy=dy;
     }
@@ -427,6 +602,14 @@ void sword(Sprite& s,const PetPose& p,const SwordPose& pose,bool right) {
     };
     const Point heart=q(0,-27);
     s.glow(heart.x,heart.y,10,24,jade,20.0f+unit(p.aura)*15.0f);
+    // A fading arc marks where the tip swung from during an idle twirl.
+    for(int k=p.flourish>=0 && p.flourish<1?3:0;k>=1;--k) {
+        PetPose was=p;
+        was.flourish=p.flourish-k*.07f;
+        if(was.flourish<0) continue;
+        const SwordPose old=pixelSword(was,right);
+        s.blend(ir(old.x*.5f),ir(old.y*.5f),jade,(1.f-k/4.f)*.34f);
+    }
     // A small jade pendant and two silk tails hang from the rounded pommel.
     const Point knot=q(0,-56);
     const float strike=right?std::max(p.click,p.right):p.left;

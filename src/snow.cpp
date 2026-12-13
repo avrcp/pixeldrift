@@ -1,4 +1,4 @@
-#include "canvas.h"
+#include "scenes.h"
 #include <cmath>
 #include <algorithm>
 
@@ -36,6 +36,146 @@ void snowPine(Canvas c, int x, int y, int h, bool near) {
 float snowWave(double seconds, float phase) {
     return static_cast<float>(std::sin(seconds + static_cast<double>(phase)));
 }
+
+// Night train livery. u runs back from the nose and v rises from the near rail.
+constexpr Color ink=0x0b141cu, body=0x27405au, band=0x7d9cb0u, carRoof=0x16232fu, pane=0xffd98au;
+constexpr int railToRoof=26, hoodTop=21;
+struct Train {
+    Canvas c;
+    int nose;
+    int rail(int x) const { return 269-x/21; }
+    void dot(int u,int v,Color col) const { c.dot(nose-u,rail(nose-u)-v,col); }
+    void span(int u,int end,int v,Color col) const { for(int i=u;i<=end;++i) dot(i,v,col); }
+    void riser(int u,int v,int top,Color col) const { for(int j=v;j<=top;++j) dot(u,j,col); }
+    void block(int u,int end,int v,int top,Color col) const { for(int i=u;i<=end;++i) riser(i,v,top,col); }
+    void blend(int u,int v,Color col,float alpha) const { c.blend(nose-u,rail(nose-u)-v,col,alpha); }
+    void wash(int u,Color col,float alpha) const {
+        for(int i=u-3;i<=u+3;++i) for(int j=2;j<=7;++j) c.blend(nose-i,rail(nose-i)+j,col,alpha*(1.f-j/9.f));
+    }
+};
+void halo(Canvas c,int x,int y,int radius,Color col,float strength) {
+    for(int j=-radius;j<=radius;++j) for(int i=-radius;i<=radius;++i) {
+        const float d=float(i*i+j*j)/float(radius*radius);
+        if(d<1.f) c.blend(x+i,y+j,col,strength*(1.f-d)*(1.f-d));
+    }
+}
+// Bogie offsets are shared by the powder so every wheel throws its own snow.
+void bogies(const Train& t,int u,int length) {
+    t.block(u,u+length,6,8,ink);
+    for(int b:{9,length-17}) {
+        t.block(u+b,u+b+7,3,6,ink);
+        for(int w:{0,4}) {
+            t.block(u+b+w+1,u+b+w+2,0,3,0x1c2832u);
+            t.dot(u+b+w+1,3,0x51697au); t.dot(u+b+w+2,3,0x51697au);
+            t.dot(u+b+w+1,0,0x51697au); t.dot(u+b+w+2,0,0x51697au);
+        }
+    }
+}
+// A lit pane with its frame, mullion and the warm spill under the rails.
+void window(const Train& t,int a,bool curtain) {
+    t.block(a-1,a+7,13,21,0x101a24u);
+    t.block(a,a+6,14,20,curtain?0xa8783eu:pane);
+    t.span(a,a+6,14,curtain?0xc79252u:0xffe9b6u);
+    if(!curtain) t.span(a,a+6,19,0xe9ad62u);
+    t.riser(a+3,14,20,0x101a24u);
+    t.wash(a+3,0xffc98au,curtain?.05f:.11f);
+}
+
+void carriage(const Train& t,int u,int length,int cars) {
+    bogies(t,u,length);
+    t.block(u,u+length,9,railToRoof-4,body);
+    t.span(u,u+length,10,band); t.span(u,u+length,11,0x4f7086u);
+    t.span(u,u+length,railToRoof-3,0x3d5a72u);
+    t.span(u,u+length,railToRoof-2,carRoof); t.span(u,u+length,railToRoof-1,carRoof);
+    // Snow rides the roof and breaks where the wind scours it.
+    for(int i=u+2;i<u+length-2;++i) if((i*7+cars*3)%9) t.dot(i,railToRoof,0xc9d6dcu);
+    // The odd drawn curtain and a passenger reading late.
+    Rng rng{941u+unsigned(cars*7919)};
+    for(int a=u+8;a<u+length-9;a+=12) {
+        const bool curtain=rng.range(0,4)==0, reader=!curtain && rng.range(0,2)==0;
+        window(t,a,curtain);
+        if(reader) t.block(a+1+rng.range(0,3),a+2+rng.range(0,3),16,20,0x3a2a2cu);
+    }
+    t.block(u,u+length,railToRoof-14,railToRoof-12,0x1b2d40u);
+}
+
+void locomotive(const Train& t) {
+    constexpr int length=62, cab=20;
+    bogies(t,0,length);
+    // A long low hood trails the tall cab: the silhouette of a small diesel.
+    t.block(cab,length,9,hoodTop-2,body);
+    t.span(cab,length,10,band); t.span(0,length,11,0x4f7086u);
+    t.span(cab,length,hoodTop-1,0x3d5a72u); t.span(cab,length,hoodTop,carRoof);
+    for(int i=cab+2;i<length-2;++i) if((i*5)%8) t.dot(i,hoodTop+1,0xc9d6dcu);
+    for(int v=9;v<=railToRoof-4;++v) t.span(std::max(0,(v-14)/3),cab,v,body);
+    t.span(0,cab,10,band); t.span(0,cab,railToRoof-3,0x3d5a72u);
+    t.span(0,cab,railToRoof-2,carRoof); t.span(0,cab,railToRoof-1,carRoof);
+    for(int i=2;i<cab-1;++i) if(i%4) t.dot(i,railToRoof,0xc9d6dcu);
+    // Louvres on the hood, the exhaust stack and the cab roof marker.
+    for(int i=cab+6;i<length-6;i+=5) t.block(i,i+2,13,17,0x1b2d40u);
+    t.block(26,27,hoodTop+1,hoodTop+2,ink); t.dot(26,hoodTop+3,0x2b3a48u);
+    t.dot(1,railToRoof-2,0xff6a5au);
+    // Warning panel, twin lamps and the raked windscreen.
+    t.block(0,1,9,13,0xe8c15au);
+    t.block(0,0,10,10,0xfffff0u); t.block(0,0,12,12,0xfffff0u);
+    t.block(1,2,15,21,0x101a24u); t.dot(2,16,0xbfe3f0u); t.dot(2,17,0xbfe3f0u);
+    window(t,4,false); window(t,12,false);
+}
+
+void train(Canvas c,int nose,double seconds) {
+    const Train t{c,nose};
+    const float flick=float(.5+.5*snowWave(seconds*9.,0.f));
+    // The headlamp fans along the ballast and lifts the snow ahead of it.
+    for(int s=2;s<124;++s) {
+        const int x=nose+s;
+        if(x<0) continue;
+        if(x>=W) break;
+        const float fade=1.f-s/124.f;
+        const int half=int(3+s*.16f);
+        for(int j=-half;j<=half;++j) {
+            const float k=1.f-float(j*j)/float(half*half+1);
+            c.blend(x,t.rail(x)-3+j,0xfff6d8,.72f*fade*fade*k*k);
+        }
+    }
+    // Every wheel throws powder that curls up and settles along the train.
+    for(int car:{0,65,138}) for(int b:{9,car?53:45}) for(int w:{1,2,5,6}) {
+        const int wheel=car+b+w;
+        for(int k=0;k<3;++k) {
+            const float a=float(std::fmod(seconds*2.4+wheel*.31+k*.33,1.));
+            const float lift=float(std::sin(a*3.14159265));
+            t.blend(wheel+int(a*(7.+k*5.)),1+int(lift*(1+k)-a*a*2.),0xf4f9fbu,(1.f-a)*(.9f-.2f*k));
+        }
+    }
+    // Diesel exhaust is left behind in the cold air.
+    Rng rng{5150u};
+    for(int i=0;i<9;++i) {
+        const float a=float(std::fmod(seconds*.8+i/9.,1.));
+        const int u=26+int(a*(86.+14.*rng.unit()));
+        const int v=hoodTop+3+int(a*20.+std::sin(a*6.+i)*1.5f);
+        const int r=1+int(a*3.6f);
+        const Color col=mix(0x7c8c9au,0xd5e0e6u,a);
+        const float alpha=(1.f-a)*.62f*std::min(1.f,6.f*a);
+        for(int j=-r;j<=r;++j) for(int k=-r;k<=r;++k)
+            if(k*k*4<=r*r*4-j*j*3) t.blend(u+k,v+j,col,alpha);
+    }
+    carriage(t,138,70,2);
+    carriage(t,65,70,1);
+    locomotive(t);
+    // Couplings close the gaps between the three cars.
+    for(int gap:{62,135}) t.block(gap,gap+2,9,19,0x060b10u);
+    // A red tail lamp closes the train.
+    t.block(206,207,11,12,0xff5a4au);
+    halo(c,nose-206,t.rail(nose-206)-11,5,0xff5a4a,.20f*flick);
+    // The headlamp outshines its own beam.
+    halo(c,nose,t.rail(nose)-11,7,0xfff4d0,.42f+.16f*flick);
+}
+}
+
+int stationTrain(double seconds) {
+    // A three-car express crosses every 52 seconds; the first one is at 8 s.
+    const double local=std::fmod(seconds,52.)-8.;
+    const double nose=-24.+92.*local;
+    return nose>-24. && nose<690. ? int(nose+.5) : -1000;
 }
 
 void snowBase(Canvas c) {
@@ -257,6 +397,12 @@ void snowFrame(Canvas c, double seconds, int density) {
             c.dot(x,y+1,0xadc6d4u);
             c.dot(x+1,y,0x9db8cbu);
         }
+    }
+    const int nose=stationTrain(seconds);
+    if(nose>-1000) {
+        train(c,nose,seconds);
+        // The near pine stands in front of the running line.
+        if(nose>222) { snowPine(c,462,273,63,true); snowPine(c,479,282,45,true); }
     }
     for(int i=0;i<9;++i) {
         const int x=47+i*43;

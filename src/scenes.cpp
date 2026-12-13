@@ -3,7 +3,7 @@
 
 namespace drift {
 namespace {
-constexpr int sunX = 264, seaY = 177;
+constexpr int sunX = 264, seaY = 177, lampX = 365, lampY = 123;
 constexpr double tau = 6.283185307179586;
 float sq(float x) { return x*x; }
 float wave(double t) { return float(std::sin(t)); }
@@ -170,6 +170,82 @@ void harborBase(Canvas c) {
     }
 }
 
+// The lamp sweeps a fan of haze from above the sun down to the open water.
+// It is foreshortened: the fan slows at both ends, as a rotating beam does
+// when it faces or turns away from the viewer. One pass takes 14 seconds.
+void beacon(Canvas c,double seconds) {
+    const double lift=-9.-29.*wave(seconds*tau/28.); // degrees above the horizon
+    const double a=lift*tau/360.;
+    const float dx=float(std::cos(a)),dy=float(std::sin(a));
+    for(int x=lampX-6;x>=0;--x) {
+        const float s=float(lampX-x)/dx;
+        const float fade=1.f-s/290.f;
+        if(fade<=0) break;
+        const int y=int(lampY-dy*s+.5f);
+        // The fan stops widening where its edges already round to nothing.
+        const int w=std::min(14,int(1.f+s*.085f));
+        const float strength=.50f*fade*fade;
+        for(int u=-w;u<=w;++u) {
+            const float k=1.f-float(u*u)/float(w*w+1), glow=strength*k*k;
+            if(glow>.004f) c.blend(x,y+u,0xfff0d0,glow);
+        }
+        c.blend(x,y,0xfffbe8,.34f*fade);
+        if(w>2) { c.blend(x,y-1,0xfff6dc,.16f*fade); c.blend(x,y+1,0xfff6dc,.16f*fade); }
+        // Where the fan reaches the water it lifts a broken lane of glitter.
+        if(dy>0 && y>seaY+1 && x<290 && y<209+x/3) {
+            const float f=wave(seconds*2.1+x*1.7)*wave(seconds*1.3+x*.37);
+            if(f>.30f) {
+                c.blend(x,y,0xfff3cf,f*fade*1.3f);
+                c.blend(x,y+1,0xffd9a0,f*fade*.7f);
+                c.blend(x,y+2,0xffd9a0,f*fade*.4f);
+            }
+        }
+    }
+}
+
+} // namespace
+// A lantern boat rides the swell. Its silhouette, lit rim, warm lamp and
+// broken reflection are redrawn each frame over the cached water.
+Spot harborBoat(double seconds) {
+    return {196+int(wave(seconds*.047)*9.),237+int(wave(seconds*.83)*.6f+.6f)};
+}
+namespace {
+void boat(Canvas c,double seconds) {
+    constexpr Color hull=0x3a2547,keel=0x241a38,rim=0xffb488;
+    const Spot p=harborBoat(seconds);
+    const int x=p.x,y=p.y,lean=int(wave(seconds*.61+.8)*1.5f);
+    for(int j=0;j<6;++j) {
+        const float a=.30f-.045f*j;
+        const int shift=int(wave(seconds*1.9+j*1.3)*1.4f);
+        c.rect(x-4+shift+j/2,y+3+j,8-j,1,mix(c.get(x-4+shift+j/2,y+3+j),keel,a));
+    }
+    c.rect(x-4,y+2,8,1,keel);
+    c.rect(x-6,y+1,12,1,hull);
+    c.rect(x-5,y,10,1,rim);
+    c.rect(x-6+lean,y-1,11,1,hull);
+    c.dot(x-6+lean,y-2,rim); c.dot(x+4+lean,y-2,rim);
+    c.rect(x+1,y-5,1,4,keel);
+    c.rect(x+3,y-3,1,2,keel);
+    glow(c,x+3,y-4,4,0xffb060,.30f);
+    c.dot(x+3,y-4,0xffe9b4);
+    for(int j=0;j<5;++j) {
+        const float f=.5f-.08f*j;
+        c.blend(x+3+int(wave(seconds*2.3+j)*1.2f),y+3+j,0xffd27a,f*(.62f+.38f*wave(seconds*3.1+j*1.7)));
+    }
+}
+
+// A loose line of gulls returns along the upper sky, gliding and flapping.
+void gulls(Canvas c,double seconds) {
+    const double flight=std::fmod(seconds+9.,47.);
+    if(flight>=30.) return;
+    for(int i=0;i<4;++i) {
+        const int x=500-int(flight*17.)-i*11+(i%2)*3,y=58-i*6+int(3*wave(flight*.7+i));
+        if(x<-6 || x>486) continue;
+        const int up=int(4*wave(seconds*5.2+i*1.9));
+        c.line(x-3,y-up/2,x,y,0x3a1f45); c.line(x,y,x+3,y-up/2,0x3a1f45);
+    }
+}
+
 void meteor(Canvas c,double seconds,Color color) {
     double time=std::fmod(seconds+1.5,21.);
     if(time>1.4) return;
@@ -193,6 +269,9 @@ void harborFrame(Canvas c,double time,int density) {
         for(int j=0;j<n;++j) c.blend(x+j,y,0xffdf91,a*(1.f-(y-179)/106.f));
     }
     glow(c,365,123,7,0xffdb7c,.31f+.26f*wave(time*1.22));
+    beacon(c,time);
+    boat(c,time);
+    gulls(c,time);
     // The depth and phase of each firefly stay constant when density changes.
     for (int i=0;i<density*13/10;++i) {
         double phase=rng.unit()*tau, rate=.7+rng.unit();
@@ -210,6 +289,48 @@ void harborFrame(Canvas c,double time,int density) {
     }
 }
 
+} // namespace
+// The star rafts sail the two spiral arms from the core to the rim and set
+// out again. A wake samples the same path at earlier times, so it never
+// separates from the lane the boat came from.
+Spot tideRaft(double seconds,int lane) {
+    const double q=std::fmod(seconds/150.+.17+lane*.53,1.), along=.06+.9*q;
+    const double turn=along*6.5+seconds*(.034+.025*(1-along))+lane*3.141592653589793;
+    const double r=9+204*along, dx=r*std::cos(turn);
+    return {259+int(dx+.5),151+int(r*std::sin(turn)*.37-dx*.238+.5)};
+}
+namespace {
+void raft(Canvas c,double seconds,int density,int lane) {
+    const double q=std::fmod(seconds/150.+.17+lane*.53,1.), along=.06+.9*q;
+    const double turn=along*6.5+seconds*(.034+.025*(1-along))+lane*3.141592653589793;
+    // Fade at both ends of the run and pass behind the bright core.
+    float fade=float(std::clamp(std::min(q*12.,(1.-q)*8.),0.,1.));
+    fade*=float(std::clamp(1.-std::max(0.,-std::sin(turn))*(1.-(9+204*along)/70.),0.,1.));
+    if(fade<=0.f) return;
+    const Spot p=tideRaft(seconds,lane), behind=tideRaft(seconds-.5,lane);
+    const int x=p.x,y=p.y,face=p.x>=behind.x?1:-1;
+    const int wake=4+density/25;
+    for(int k=1;k<=wake;++k) {
+        const Spot s=tideRaft(seconds-k*(.5+k*.1),lane);
+        const float a=fade*(1.f-float(k)/(wake+1.f))*(.6f+.4f*wave(seconds*3.1+k*1.9));
+        const Color col=k%3?0xeaf8ff:0xffe2a6;
+        c.blend(s.x,s.y,col,a*.85f);
+        if(k<4) { c.blend(s.x-face,s.y+1,k%3?0x63eeff:0xffc070,a*.6f); c.blend(s.x,s.y+1,k%3?0xb9abff:0xffd27a,a*.4f); }
+    }
+    glow(c,x,y,7,0x8f7fff,.10f*fade);
+    glow(c,x-face*3,y-3,4,0xffc070,.22f*fade);
+    // Hull, tips, mast, sail and the stern lantern; the sail leads the lamp.
+    for(int i=-2;i<=2;++i) c.blend(x+i,y+2,0x4a3b6b,fade);
+    for(int i=-4;i<=4;++i) c.blend(x+i,y+1,0x6a578f,fade);
+    for(int i=-3;i<=3;++i) c.blend(x+i,y,0xb9a7d6,fade);
+    c.blend(x-face*4,y-1,0xe9ddc0,fade); c.blend(x+face*4,y-1,0xe9ddc0,fade);
+    for(int j=-6;j<0;++j) c.blend(x,y+j,0xd8cdee,fade);
+    for(int j=-6;j<=-3;++j) {
+        c.blend(x+face,y+j,0xf6eed6,fade); c.blend(x+face*2,y+j,0xf6eed6,fade); c.blend(x+face*3,y+j,0xd9c9a8,fade);
+    }
+    c.blend(x-face*3,y-2,0x8a7aa8,fade);
+    c.blend(x-face*3,y-3,0xffe6a6,fade);
+}
 // A dark field of stars and two interleaved spiral arms, tilted in projection.
 void tideBase(Canvas c) {
     Rng rng{76239};
@@ -251,6 +372,7 @@ void tideFrame(Canvas c,double time,int density) {
         int x=rng.range(0,W-1), y=rng.range(0,H-1);
         star(c,x,y,0xc1defb,.43f+.41f*wave(time*.67+i*6.88));
     }
+    raft(c,time,density,0); raft(c,time,density,1);
     meteor(c,time,0x86e7ff);
 }
 template<class Surface,void (*Base)(Surface),void (*Animate)(Surface,double,int)>

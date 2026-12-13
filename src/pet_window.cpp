@@ -117,6 +117,7 @@ void PetWindow::greet() {
 }
 void PetWindow::cancel() {
     drag=moved=false;
+    travelX=travelY=0;
     if(hwnd && GetCapture()==hwnd) ReleaseCapture();
 }
 void PetWindow::move(POINT pt,bool released) {
@@ -127,6 +128,15 @@ void PetWindow::move(POINT pt,bool released) {
         POINT p{start.x+dx,start.y+dy};
         if(released) p=bounded(p,workArea(pt),width,height);
         if(position.x!=p.x || position.y!=p.y) {
+            // Report travel in window sizes per second, at most 32 times a
+            // second, so the streaks look alike at every size and poll rate.
+            travelX+=p.x-position.x; travelY+=p.y-position.y;
+            const double now=secondsNow();
+            if(now-draggedAt>=.032) {
+                const float span=float(now-draggedAt);
+                motion.drag(float(travelX)/(span*float(width))*.55f,float(travelY)/(span*float(height))*.55f,now);
+                travelX=travelY=0; draggedAt=now; wake(now);
+            }
             position=p;
             SetWindowPos(hwnd,nullptr,p.x,p.y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
         }

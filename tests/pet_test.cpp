@@ -102,6 +102,15 @@ struct PetProbe {
         mock::held=false;
         pet.tick(nullptr,nullptr,cfg,policy,t+.02);
         requirePet(!pet.drag && mock::saved==1,"outside release commits once");
+        // A drag reports its own travel to the motion; a release drops it.
+        pet.width=160; pet.height=120;
+        pet.position={100,100}; pet.anchor={100,100}; pet.start={100,100};
+        pet.drag=pet.moved=true; pet.draggedAt=secondsNow()-.04;
+        pet.move({190,100},false);
+        requirePet(m.dragX==1 && m.dragY==0 && pet.position.x==190,"drag travel reaches the motion");
+        pet.travelX=40; pet.travelY=-25;
+        pet.move({190,100},true);
+        requirePet(!pet.drag && pet.travelX==0 && pet.travelY==0,"release drops pending travel");
     }
 };
 void motionTests() {
@@ -590,13 +599,135 @@ void motion16Frames() {
         }
     }
 }
+// 1.8 idle life keeps to its windows and yields to input, quiet and sleep.
+void motion18Tests() {
+    PetMotion idle;idle.begin(100);
+    requirePet(idle.pose(102.9,0,0,false,0).flourish<0,"swords rest before the first idle twirl");
+    const auto twirl=idle.pose(103.5,0,0,false,0);
+    requirePet(twirl.flourish>0 && twirl.flourish<1,"first idle twirl follows three seconds of rest");
+    requirePet(idle.pose(104.2,0,0,false,0).flourish<0,"idle twirl ends");
+    requirePet(idle.pose(107.9,0,0,false,0).flourish>0 && idle.pose(112.8,0,0,false,0).flourish>0,"later idle twirls follow");
+    requirePet(idle.pose(116.9,0,0,false,0).flourish<0,"swords settle before sleep");
+    requirePet(idle.pose(110.8,0,0,false,0).hum<0 && idle.pose(111.2,0,0,false,0).hum>=0,"humming begins once the butterfly has flown");
+    requirePet(idle.pose(116.5,0,0,false,0).hum>5 && idle.pose(117,0,0,false,0).hum<0,"humming phrase ends");
+    const auto asleep=idle.pose(119.4,0,0,false,0);
+    requirePet(asleep.sleep==1 && asleep.flourish<0 && asleep.hum<0,"sleep suspends idle life");
+    idle.type(113.3);
+    const auto fresh=idle.pose(113.4,0,0,false,0);
+    requirePet(fresh.hum<0 && fresh.flourish<0 && fresh.sleep==0,"input clears idle twirl and humming");
+    requirePet(idle.pose(116.5,0,0,false,0).flourish>0 && idle.pose(117.5,0,0,false,0).flourish<0,"idle schedule restarts from the new rest");
+    const auto hush=idle.pose(116.5,0,0,true,0);
+    requirePet(hush.flourish<0 && hush.hum<0 && hush.auraAge<0 && hush.windX==0 && hush.windY==0,"quiet withholds all 1.8 choreography");
+    // The greeting has its own clock, which ends with the aura.
+    PetMotion greet;greet.begin(200);greet.greet(201);
+    requirePet(greet.pose(201,0,0,false,0).auraAge==0,"greeting age starts at zero");
+    const float aged=greet.pose(201.62,0,0,false,0).auraAge;
+    requirePet(aged>.61f && aged<.63f,"greeting age follows the clock");
+    const auto done=greet.pose(202.75,0,0,false,0);
+    requirePet(done.auraAge<0 && done.aura==0,"greeting age ends with the aura");
+    // Wind is the window's own travel, eased in and snapped back to rest.
+    PetMotion blown;blown.begin(300);
+    requirePet(blown.pose(300.5,0,0,false,0).windX==0,"no wind before a drag");
+    blown.drag(2.f,-4.f,300.6);
+    auto windy=blown.pose(300.6,0,0,false,0);
+    requirePet(windy.windX>0 && windy.windX<=1 && windy.windY<0 && windy.windY>=-1,"drag report is clamped and eased in");
+    requirePet(windy.windX==-windy.windY,"drag report keeps its proportions");
+    for(int i=1;i<=70;++i) windy=blown.pose(300.6+i*.01,0,0,false,0);
+    requirePet(windy.windX==0 && windy.windY==0,"wind dies once the drag report stops");
+    blown.drag(1,0,301.5); blown.drag(-1,0,301.6);
+    requirePet(blown.pose(301.6,0,0,false,0).windX<0,"wind follows a reversed drag");
+    blown.drag(1,0,302.5);
+    requirePet(blown.pose(302.5,0,0,true,0).windX==0 && blown.windX==0,"quiet clears the wind");
+    blown.drag(1,0,303.5); blown.begin(304);
+    requirePet(blown.pose(304,0,0,false,0).windX==0 && blown.draggedAt<0,"begin clears drag state");
+}
+// Equal within a few levels. The sitter is a hair translucent, so an effect
+// drawn behind her shifts covered pixels by one or two levels at most.
+bool pixelRegionClose(const std::vector<unsigned>& a,const std::vector<unsigned>& b,
+                      int w,int x0,int y0,int x1,int y1) {
+    for(int y=y0;y<y1;++y) for(int x=x0;x<x1;++x) {
+        const unsigned p=a[size_t(y)*w+x+1],q=b[size_t(y)*w+x+1];
+        for(int shift:{0,8,16}) if(std::abs(int((p>>shift)&255)-int((q>>shift)&255))>6) return false;
+    }
+    return true;
+}
+// Every 1.8 pixel control over four sizes and three themes and clocks.
+void pixel18Frames() {
+    constexpr unsigned guard=0xabcd4721;
+    for(int w:{120,160,224,644}) {
+        const int h=w*3/4,n=w*h;
+        std::vector<unsigned> dst(size_t(n)+2,guard),base(size_t(n)+2,guard),ref(size_t(n)+2,guard);
+        for(int theme=0;theme<3;++theme) for(int clock=0;clock<3;++clock) {
+            PetPose rest;rest.theme=theme;rest.time=.8f+static_cast<float>(clock)*.43f;
+            drawPixelPet(base.data()+1,w,h,rest);
+            for(int action=0;action<12;++action) {
+                PetPose p=rest;
+                // The reference carries the same bow and rhythm, so only the
+                // new effect differs between the two frames.
+                PetPose same=rest;
+                if(action==0) p.flourish=.3f;
+                if(action==1) p.hum=1.3f;
+                if(action==2) {p.windX=1;p.windY=0;}
+                if(action==3) {p.windX=-.8f;p.windY=.6f;}
+                if(action==4) {p.auraAge=.25f;p.aura=1;}
+                if(action==5) {p.auraAge=1;p.aura=1;}
+                if(action==6) p.rhythm=1;
+                if(action==7) p.echoes[2]=.2f;
+                if(action==8) {p.echoes[5]=.46f;p.rhythm=1;}
+                if(action==9) p.auraAge=1.7f;
+                if(action==10) {p.hum=9;p.flourish=2;}
+                if(action==11) {p.flourish=.6f;p.hum=.4f;p.windX=-.6f;p.windY=-.5f;p.auraAge=.9f;p.aura=1;p.rhythm=1;}
+                if(action==4 || action==5) same.aura=1;
+                if(action==6 || action==8) same.rhythm=1;
+                if(action==11) {same.aura=1;same.rhythm=1;}
+                drawPixelPet(dst.data()+1,w,h,p);
+                requirePet(dst.front()==guard && dst.back()==guard,"1.8 effects preserve canvas guards");
+                for(int i=0;i<n;++i) {
+                    const unsigned c=dst[size_t(i)+1],a=c>>24;
+                    requirePet((c&255)<=a && ((c>>8)&255)<=a && ((c>>16)&255)<=a,"1.8 effects preserve premultiplied alpha");
+                    if(a) requirePet(i>=w && i<n-w && i%w && i%w!=w-1,"1.8 effects preserve transparent margins");
+                }
+                if(action==9 || action==10) {
+                    requirePet(dst==base,"expired 1.8 controls leave the resting frame");
+                    continue;
+                }
+                requirePet(dst!=base,"1.8 effects change rendered pixels");
+                const int eyeX0=58*w/160,eyeY0=40*h/120,eyeX1=79*w/160,eyeY1=48*h/120;
+                // Nothing is painted over her eyes.
+                if(same.aura || same.rhythm) {
+                    drawPixelPet(ref.data()+1,w,h,same);
+                    requirePet(pixelRegionClose(dst,ref,w,eyeX0,eyeY0,eyeX1,eyeY1),"greeting array and orbit keep the eyes clear");
+                } else requirePet(pixelRegionEqual(dst,base,w,eyeX0,eyeY0,eyeX1,eyeY1),"1.8 effects keep the eyes clear");
+                // Twirl, notes, streaks and sparks leave the whole face alone.
+                if(action<4 || action==7)
+                    requirePet(pixelRegionEqual(dst,base,w,55*w/160,42*h/120,83*w/160,61*h/120),"1.8 effects stay outside the face");
+                if(w==160 && action==7) requirePet(!pixelRegionEqual(dst,base,w,50,70,58,78),"key spark flies toward the lotus");
+                if(w==160 && action==8) {
+                    drawPixelPet(ref.data()+1,w,h,same);
+                    requirePet(pixelRegionClose(dst,ref,w,20,20,44,40) && !pixelRegionClose(dst,ref,w,60,58,77,76),"arriving spark flares the lotus only");
+                }
+            }
+        }
+    }
+    // The petals circle close to her for a full turn, but the front arc
+    // never crosses the face above the collar, where the lotus glow reaches.
+    std::vector<unsigned> orbit(size_t(160*120)+2),still(size_t(160*120)+2);
+    for(int step=0;step<40;++step) {
+        PetPose p;p.time=.8f+static_cast<float>(step)*.075f;p.rhythm=.5f;
+        PetPose calm=p;calm.rhythm=0;
+        drawPixelPet(still.data()+1,160,120,calm);
+        drawPixelPet(orbit.data()+1,160,120,p);
+        requirePet(pixelRegionClose(orbit,still,160,55,42,83,57),"orbiting petals never cross the face");
+    }
+}
 }
 int main() {
     drift::PetProbe::run(); drift::motionTests(); drift::swordTests(); drift::renderedContacts(); drift::frames();
     drift::sampledPixelContacts(); drift::pixelActivityTests(); drift::pixelExpressionFrames();
     drift::flightMotionTests(); drift::flightSamplingTests(); drift::bloomAndPerchTests(); drift::motion16Frames(); drift::previewAndHandoff();
-    drift::lotusStageTests();
+    drift::lotusStageTests(); drift::motion18Tests(); drift::pixel18Frames();
     std::puts("PASS: lotus stage, greeting pose and adaptive preview limits.");
     std::puts("PASS: 216 pixel effect frames, flight timing, reentry, bloom, butterfly and preview composition.");
     std::puts("PASS: pixel animation, 432 action/phase cases, 252 expression frames, wheel burst, reset and fading.");
+    std::puts("PASS: 432 frames of idle twirl, humming, greeting array, key sparks, orbiting petals and drag streaks.");
 }

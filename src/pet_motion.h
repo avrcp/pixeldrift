@@ -17,6 +17,10 @@ struct PetMotion {
     double bloomAt=-10,departAt=-10,glideStart=-10,glideSpan=.20;
     float glideFrom=0,perchFrom=0;
     bool toMouse=false;
+    float dragX=0,dragY=0,windX=0,windY=0;
+    double draggedAt=-10;
+    // The window reports its own travel in widths per second while dragged.
+    void drag(float vx,float vy,double t) { dragX=std::clamp(vx,-1.f,1.f); dragY=std::clamp(vy,-1.f,1.f); draggedAt=t; }
     // Sample the path from event time, even after a long gap between repaints.
     float flightAt(double t) const {
         const float u=ease((t-glideStart)/glideSpan);
@@ -115,7 +119,28 @@ struct PetMotion {
             if(dt<.3) reach=std::max(reach,ease(dt/.092));
             reach=std::min(reach,1.f-p.right);
             p.mouse=reach;
+            // Idle life between the first rest and sleep: the swords twirl
+            // three times, and she hums once the butterfly has flown off.
+            const double rest=t-idle;
+            if(p.sleep<=0.f) {
+                const double twirl=std::fmod(rest-3.,4.6);
+                if(rest>=3. && rest<14. && twirl<1.15) p.flourish=float(twirl/1.15);
+                if(rest>=10.9 && rest<16.6) p.hum=float(rest-10.9);
+            }
+            const double greeted=t-auraAt;
+            p.auraAge=greeted>=0 && greeted<1.7 ? float(greeted) : -1.f;
         }
+        // Wind eases in from the latest drag report and dies when it stops.
+        if(quiet) windX=windY=0;
+        else {
+            const bool dragged=t-draggedAt<.09;
+            windX+=((dragged?dragX:0.f)-windX)*approach;
+            windY+=((dragged?dragY:0.f)-windY)*approach;
+            // Snap the exponential tail so a stopped drag really reads as zero.
+            if(std::abs(windX)<.002f) windX=0;
+            if(std::abs(windY)<.002f) windY=0;
+        }
+        p.windX=windX; p.windY=windY;
         return p;
     }
     double interval(double t,bool saver) const {

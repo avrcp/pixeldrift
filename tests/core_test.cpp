@@ -4,6 +4,7 @@
 #include "reaction.h"
 #include <limits>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -206,6 +207,110 @@ void testScenes() {
     }
 }
 
+// 1.8 scenes add named travellers and living light. Each check looks at the
+// same pixels the viewer sees, through the positions the painters use.
+void testTravellers() {
+    World world;
+    // Pixels inside a rectangle that differ from the cached background.
+    auto changed = [&](int left, int top, int right, int bottom) {
+        int total = 0;
+        for (int y = top; y < bottom; ++y) for (int x = left; x < right; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y) * world.width() + x;
+            total += world.frame[i] != world.background[i];
+        }
+        return total;
+    };
+    auto at = [&](int x, int y) { return world.frame[static_cast<std::size_t>(y) * world.width() + x]; };
+    auto base = [&](int x, int y) { return world.background[static_cast<std::size_t>(y) * world.width() + x]; };
+
+    // Harbor: the lantern boat keeps to the open water and is always drawn.
+    require(world.reset(Scene::Harbor), "harbor resets for its travellers");
+    for (double time : {0., .4, 2.25, 13.25, 41.7, 86400.5}) {
+        world.render(time, 100);
+        const Spot boat = harborBoat(time);
+        require(boat.x >= 187 && boat.x <= 205 && boat.y >= 237 && boat.y <= 238, "lantern boat stays in its channel");
+        require(at(boat.x - 6, boat.y + 1) == 0x3a2547, "lantern boat hull is drawn over the water");
+        require(at(boat.x - 5, boat.y) != base(boat.x - 5, boat.y) && at(boat.x - 4, boat.y + 2) != base(boat.x - 4, boat.y + 2),
+                "lantern boat leaves a lit rim and a dark keel on the water");
+        require(at(boat.x + 3, boat.y - 4) != base(boat.x + 3, boat.y - 4), "lantern boat lamp is lit");
+    }
+    require(harborBoat(0.).x != harborBoat(11.).x, "lantern boat rides the swell");
+    // The beacon swings from the sea up across the sky. Falling stars never
+    // reach the lower band, so its count belongs to the beam alone.
+    world.render(7., 100);
+    const int seaBand = changed(280, 128, 360, 176), skyBand = changed(180, 50, 250, 115);
+    world.render(21., 100);
+    require(seaBand > changed(280, 128, 360, 176) + 80, "beacon dips to the sea");
+    require(changed(180, 50, 250, 115) > skyBand + 80, "beacon rises across the sky");
+    // A loose flock crosses the upper sky and is gone once it has passed.
+    world.render(3.5, 100);
+    int gulls = 0;
+    for (int y = 20; y < 80; ++y) for (int x = 230; x < 320; ++x) gulls += at(x, y) == 0x3a1f45;
+    require(gulls >= 10, "gulls return across the upper sky");
+    world.render(22., 100);
+    int strays = 0;
+    for (int y = 0; y < 110; ++y) for (int x = 0; x < W; ++x) strays += at(x, y) == 0x3a1f45;
+    require(strays == 0, "sky is clear once the flock has passed");
+
+    // Station: one express every 52 seconds, nose first at eight seconds.
+    require(world.reset(Scene::Station), "station resets for the night train");
+    require(stationTrain(1.) == -1000 && stationTrain(7.99) == -1000, "no train before the first service");
+    const int entering = stationTrain(8.05);
+    require(entering < 0 && entering >= -24, "night train enters just off the left edge");
+    require(stationTrain(11.5) == 298, "night train keeps a fixed speed");
+    require(stationTrain(15.5) == 666 && stationTrain(15.9) == -1000, "night train stays until its tail lamp leaves");
+    require(stationTrain(52.) == -1000 && stationTrain(60.05) == entering, "the service repeats every 52 seconds");
+    world.render(1., 100);
+    const int quiet = changed(40, 228, 470, 262);
+    world.render(11.5, 100);
+    require(changed(40, 228, 470, 262) > quiet + 500, "night train fills the running line as it passes");
+    const auto passing = copyPixels(world.frame, world.count());
+    world.render(11.5, 100);
+    require(samePixels(world.frame, passing), "night train is deterministic");
+    // The near pine stands in front of the line while the train is behind it.
+    world.render(13.9, 100);
+    int pine = 0;
+    for (int y = 222; y < 270; y += 6) pine += at(462, y) == base(462, y);
+    require(pine >= 6, "near pine hides the passing train");
+
+    // Tide: two star rafts sail the arms. At these times both are clear of
+    // the core, so their hulls are drawn at full strength.
+    require(world.reset(Scene::Tide), "tide resets for the star rafts");
+    const double laneTimes[][4]{{0., 17.5, 63.25, 90.}, {0., 17.5, 100., 150.5}};
+    for (int lane = 0; lane < 2; ++lane) {
+        Spot before = tideRaft(-1., lane);
+        for (double time : laneTimes[lane]) {
+            world.render(time, 100);
+            const Spot raft = tideRaft(time, lane);
+            require(raft.x >= 20 && raft.x < 460 && raft.y >= 20 && raft.y < 280, "star raft stays over the galaxy");
+            require(at(raft.x, raft.y + 1) == 0x6a578f && at(raft.x, raft.y + 2) == 0x4a3b6b && at(raft.x, raft.y - 6) == 0xd8cdee,
+                    "star raft hull, keel and mast are drawn");
+            require(raft.x != before.x || raft.y != before.y, "star raft sails on");
+            before = raft;
+        }
+    }
+
+    // Moonvale: river lanterns drift, a koi breaks the surface, the moon breathes.
+    require(world.reset(Scene::Moonvale), "moonvale resets for its lake life");
+    world.render(0., 100);
+    require(at(352, 217) != base(352, 217) && at(255, 222) != base(255, 222) && at(158, 227) != base(158, 227),
+            "river lanterns float on the lake");
+    world.render(10., 100);
+    require(at(341, 217) != base(341, 217) && at(352, 217) == base(352, 217), "river lanterns drift downstream");
+    world.render(.575, 100);
+    require(at(201, 222) == 0xfff4e6 && at(203, 222) == 0xffb070 && at(206, 222) == 0xd8603a, "koi leaps out of the lake");
+    world.render(3., 100);
+    require(at(201, 222) == base(201, 222), "lake closes over the koi");
+    world.render(2.75, 100);
+    int ring = 0;
+    for (int k = 0; k < 96; ++k) {
+        const double angle = k * 6.283185307179586 / 96.;
+        const int x = 123 + int(std::cos(angle) * 46), y = 48 + int(std::sin(angle) * 46);
+        ring += at(x, y) != base(x, y);
+    }
+    require(ring >= 60, "moon halo breathes outward");
+}
+
 void testActivity() {
     auto near = [](float a, float b) { return std::abs(a - b) < .001f; };
     const auto center = Activity::map(959.5f, 539.5f, 1920, 1080, SW, SH, false);
@@ -342,6 +447,7 @@ int main() {
     testCoverage();
     testPolicy();
     testScenes();
+    testTravellers();
     testActivity();
     testReaction();
     std::cout << "PASS: " << checks << " core checks\n";

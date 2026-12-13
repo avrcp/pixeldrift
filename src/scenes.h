@@ -23,6 +23,13 @@ void moonvaleBase(Canvas c);
 void moonvaleFrame(Canvas c,double seconds,int density);
 void sectFrame(Color* frame,double seconds,int density);
 
+// Where a named traveller stands at a given scene time. Painters and tests
+// share these so a check can look at the same pixels the viewer sees.
+struct Spot { int x,y; };
+Spot harborBoat(double seconds);          // lantern boat on the dusk water
+Spot tideRaft(double seconds,int lane);    // star rafts on the two galaxy arms
+int stationTrain(double seconds);         // nose x of the night train, or -1000
+
 struct World {
     // Reuse one allocation for the active style. There is no cache of all scenes.
     std::unique_ptr<Color[]> storage;

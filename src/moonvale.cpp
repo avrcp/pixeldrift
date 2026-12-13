@@ -457,6 +457,68 @@ void scenery(Canvas c) {
     }
 }
 } // namespace
+namespace {
+void halo(Canvas c,int x,int y,int radius,Color col,float strength) {
+    for(int j=-radius;j<=radius;++j) for(int i=-radius;i<=radius;++i) {
+        const float d=float(i*i+j*j)/float(radius*radius);
+        if(d<1.f) c.blend(x+i,y+j,col,strength*(1.f-d)*(1.f-d));
+    }
+}
+// One widening ellipse of single pixels, as a fish or a lantern stirs the lake.
+void ripple(Canvas c,int x,int y,double age,Color col) {
+    if(age<0. || age>=1.5) return;
+    const float u=float(age/1.5), a=(1.f-u)*(1.f-u)*.62f;
+    const int rx=3+int(u*17.f), ry=1+int(u*5.f);
+    for(int k=0;k<32;++k) {
+        const double ang=k*.196349540849362;
+        c.blend(x+int(std::cos(ang)*rx),y+int(std::sin(ang)*ry),col,a);
+    }
+}
+// Paper lotus lamps drift down the open water with a wavering reflection.
+void riverLanterns(Canvas c,double t,int count) {
+    constexpr int lanes[]{218,223,228,233,238};
+    for(int i=0;i<count/14;++i) {
+        const int lane=i%5, span=lane==4?268:362;
+        const int x=352-int(std::fmod(t*(1.1+i*.17)+i*97.,double(span)));
+        const int y=lanes[lane]+(i/5)%2;
+        halo(c,x,y,4,0xffb060,.15f);
+        c.blend(x,y-1,0xfff0c0,.95f);
+        c.blend(x-1,y,0xe7a3a0,.92f); c.blend(x,y,0xffd98a,.95f); c.blend(x+1,y,0xe7a3a0,.92f);
+        c.blend(x,y+1,0xa86a72,.9f);
+        for(int j=1;j<=4;++j) {
+            const int sway=int(std::sin(t*2.7+i*1.9+j*2.2)*1.3);
+            c.blend(x+sway,y+1+j,0xffcf84,(.36f-.07f*j)*(.7f+.3f*float(std::sin(t*5.1+j+i))));
+        }
+    }
+}
+// Each koi leaves a ring where it breaks the surface and another where it lands.
+void koi(Canvas c,double t) {
+    constexpr int home[][3]{{214,245,-1},{312,236,-1},{150,258,1}};
+    for(int i=0;i<3;++i) {
+        const double cycle=std::fmod(t+i*3.1,9.3);
+        const int x=home[i][0], y=home[i][1], dir=home[i][2];
+        ripple(c,x,y,cycle,0xa9cfc6);
+        ripple(c,x+dir*26,y,cycle-1.15,0xa9cfc6);
+        if(cycle>=1.15) continue;
+        const float u=float(cycle/1.15), fade=float(std::clamp(std::min(u*7.,(1.-u)*7.),0.,1.));
+        const int bx=x+int(dir*26.*cycle/1.15), by=y-int(92.*u*(1-u));
+        // The body follows the tangent: nose first, tail last.
+        const float tx=dir*26.f, ty=-92.f*(1.f-2.f*u);
+        const float len=std::sqrt(tx*tx+ty*ty);
+        for(int k=0;k<6;++k) {
+            const float q=k/len*1.35f;
+            c.blend(bx-int(tx*q),by-int(ty*q),k<2?0xfff4e6:k<4?0xffb070:0xd8603a,fade);
+        }
+        c.blend(bx-dir,by-1,0xfff4e6,fade*.85f);
+        // Droplets fall back around the landing ring.
+        const double landing=cycle-1.15;
+        if(landing>=0. && landing<.4) for(int k=0;k<4;++k) {
+            const float v=float(landing/.4);
+            c.blend(x+dir*26+(k-1)*3,y-int(9.f*v*(1-v)*2.f)-int(v*2.f),0xc9ded0,(1.f-v)*.8f);
+        }
+    }
+}
+}
 void moonvaleBase(Canvas c) {
     scenery(c);
 }
@@ -593,5 +655,25 @@ void moonvaleFrame(Canvas c, double time, int density) {
             c.blend(x - k, y - k / 3, 0xe1e2bd, float(15 - k) / 18.f);
         c.dot(x, y, 0xf2e8c9);
     }
+    // The moon's halo breathes on an eleven second cycle.
+    const float breath = float(.5 + .5 * std::sin(t * 6.283185307179586 / 11.));
+    for (int r = 39; r < 39 + int(breath * 8.); ++r) {
+        const float a = .085f * breath * float(39 + int(breath * 8.) - r) / 8.f;
+        for (int k = 0; k < 96; ++k) {
+            const double ang = k * 6.283185307179586 / 96.;
+            c.blend(123 + int(std::cos(ang) * r), 48 + int(std::sin(ang) * r), 0xb6c8d2, a);
+        }
+    }
+    // Lotus petals ride the valley wind from the gate toward the far shore.
+    for (int i = 0; i < count / 22; ++i) {
+        const double speed = 3.5 + (i * 7 % 5) * .9;
+        const int x = int(std::fmod(i * 83 + t * speed, 520.)) - 20;
+        const int y = 150 + (i * 37) % 82 + int(9 * std::sin(t * .6 + i * 1.7));
+        const bool turn = int(t * 1.3 + i * .9) % 2;
+        c.blend(x, y, i % 2 ? 0xf2bcaf : 0xda9e9c, .78f);
+        c.blend(x + (turn ? 1 : 0), y + (turn ? 0 : 1), i % 2 ? 0xda9e9c : 0xf2bcaf, .66f);
+    }
+    riverLanterns(c, t, count);
+    koi(c, t);
 }
 } // namespace drift

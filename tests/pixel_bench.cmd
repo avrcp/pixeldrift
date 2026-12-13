@@ -1,7 +1,9 @@
 @echo off
 setlocal EnableExtensions
 rem Usage: pixel_bench.cmd [projectRoot]. Default build location is build\perf; PIXELDRIFT_BUILD overrides it.
+rem Runs the pet painter benchmark, then the four pixel scene painters.
 set "BENCH_SOURCE=%~dp0pixel_bench.cpp"
+set "SCENE_BENCH_SOURCE=%~dp0scene_bench.cpp"
 for %%I in ("%~dp0..") do set "PROJECT=%%~fI"
 if not "%~1"=="" for %%I in ("%~1") do set "PROJECT=%%~fI"
 if not defined PIXELDRIFT_BUILD set "PIXELDRIFT_BUILD=%~dp0..\build"
@@ -30,6 +32,11 @@ cl %COMMON% /Fo"%B%\\" "%BENCH_SOURCE%" src\pet_pixel.cpp src\art.cpp "%B%\art.r
 if errorlevel 1 goto failed
 type "%B%\results.csv"
 echo # results=%B%\results.csv
+cl %COMMON% /Fo"%B%\\" "%SCENE_BENCH_SOURCE%" src\scenes.cpp src\snow.cpp src\aurora.cpp src\silk.cpp src\eclipse.cpp src\koi.cpp src\reaction.cpp src\sect.cpp src\moonvale.cpp src\art.cpp "%B%\art.res" /Fe:"%B%\scene_bench.exe" /Fd:"%B%\scene_bench.pdb" /link /INCREMENTAL:NO user32.lib gdi32.lib cabinet.lib >"%B%\scene-build.log" 2>&1 || goto failed
+"%B%\scene_bench.exe" >"%B%\scene_results.csv"
+if errorlevel 1 goto failed
+type "%B%\scene_results.csv"
+echo # results=%B%\scene_results.csv
 popd
 exit /b 0
 :failed
