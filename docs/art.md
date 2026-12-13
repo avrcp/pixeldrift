@@ -59,3 +59,28 @@ Camera high on a mountain terrace looking horizontally across a vast cloud-fille
 ## 基于宗门构图绘制夜景的提示词
 
 Edit the supplied landscape into an exquisite dark, atmospheric nighttime Chinese xianxia wallpaper. Very important: substantially darker, sophisticated deep ink-blue night; keep the remarkable scale and composition, the exact grand monastery, the stepped architecture, main hall, roofs, bridge, foreground terrace, pine, peaks and the pair of waterfalls in their same locations. The main visual should be the immense Chinese cultivation sect floating above a deep sea of low dark clouds with scattered warm pinpoints of monastery firelight. Fully relight and repaint for deep night after the last daylight has gone, rather than overlaying a filter. A velvety midnight indigo sky with a few extremely fine stars, no sun, no visible moon, sky darkest at the upper left, subtle blue atmospheric gradient close to the distant horizon. A restrained, harmonious, quiet palette of blue-black, muted cloudy indigo, mineral blue slate and very subdued touches of old gold. No luminous white fields. Deep foreground shadows, cold light from an unseen high moon picking out just the limestone crests and slivers of silvery blue roof edges and slender falls of water. Mist is dusky blue-gray, soft, layered, luminous only relative to the cliffs. A warm glow behind a selection of small paper lattice windows of the majestic main hall, a few dim amber lanterns under the eaves of the smaller buildings and pinpoints along the stone viaduct. Tiny warm reflections, subtle spill on the stone, no over-lit roofs. Beautiful rich blacks while maintaining depth and detail. Calm neutral, grand and dignified, not ominous or spooky. Highly art-directed premium full-bleed environment painting, AAA Chinese historical fantasy with exquisite painterly finish, gorgeous volumetric air and silhouette design at desktop viewing size. Dim and uncluttered, especially the left quarter, easy to read white icons on. Remove the three white birds entirely to leave the sky empty for animated elements. Pure architecture and landscape, no people, no cranes or animals, no glyphs, no text, no bright magical effects, no watermarks. Keep 16:10 horizontal.
+
+## 四幅像素场景的底图打磨
+
+- 暮色灯塔：用成组的晚霞和海岸岩面替代零散云条，保留中央海面的日光反射作为视觉主线。
+- 雪夜车站：以两组不同的积雪山脊建立空间层次，重画站房屋顶、雪坡和窗光在站台上的反射。
+- 星潮：为两条螺旋臂分配不同冷色，增加明暗错开的尘带与星团，用暖色星核集中视线。
+- 月隐仙阙：调整山谷雾带、桥影和瀑口层次，以朱红色门与暖灯区分主殿和青绿山体。
+
+四幅仍使用 480 × 300 的原画布。改动只在缓存底图生成时绘制，不新增每帧绘制、资源或动效；改变场景时才重建。离线对照按同一时间点和粒子密度生成，不包含桌面图标、合成缩放或桌宠。
+
+## 像素笔触动效
+
+这轮沿用四幅已有底图。暮色灯塔让短笔触按水面深浅起伏；雪夜车站的烟从烟囱向外散开，暖灰过渡成冷蓝；星潮把小段青紫亮笔触放到原有旋臂的切线方向，两端淡入淡出；月隐仙阙用低对比的雾笔和细碎湖光代替硬直横线，月晕里用断开的冷暖弧线轻轻转过。运动集中在光、水和雾，不移动山、楼、轨道或镜头。仍使用既有动画时钟、帧率和节能策略；不增加图层依赖或单独的后台计时器。
+
+## 新增六景
+
+- 麦浪星夜：蓝夜和暖色麦田，掠过麦尖的风按位置推进；左侧夜空留给桌面图标。
+- 矩阵 · 代码雨、雨巷、构造空间：分别以字符纵流、潮湿街道、会向远处消退的网格表现不同空间。使用自绘像素，不含电影截图、标记或素材。
+- 海岸夜航：取材于当前桌面的火箭发射构图，右侧橙色尾焰、低空烟雾和水面碎光动态绘制，保留左边暗区。参考图不会进入项目。
+
+- 信号与系统：无标题、图表或说明。共十三组数学式，含傅里叶、拉普拉斯、Z 变换、二维旋转、香农容量和采样，以及负反馈、理想 PID、标准二阶系统、状态空间、频响、离散状态递推与采样时极点映射。切换时沿弧线错峰聚散，短暂叠加青紫细尾和过场线；停留时只在固定的字形边缘扫过微光。背景色和静态背景纹理保持不变，左侧留给桌面图标。
+
+原有雪夜车站的烟羽和雪粒现在共用同一阵风；月隐仙阙的瀑布水线接着落水点的涟漪和雾滴，不再各按独立节拍闪动。
+
+「信号与系统 · 柔光」为独立场景：沿用 13 组纯公式和深色基调，以 Windows 数学字形缓存和平滑光线绘制。像素版「信号与系统」不受影响。

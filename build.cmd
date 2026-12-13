@@ -12,7 +12,7 @@ if not defined VSROOT goto tools
 call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 goto tools
 :ready
-set "SCENES=src\scenes.cpp src\snow.cpp src\aurora.cpp src\silk.cpp src\eclipse.cpp src\koi.cpp src\reaction.cpp src\sect.cpp src\moonvale.cpp src\art.cpp"
+set "SCENES=src\scenes.cpp src\snow.cpp src\aurora.cpp src\silk.cpp src\eclipse.cpp src\koi.cpp src\reaction.cpp src\sect.cpp src\moonvale.cpp src\wheat_launch.cpp src\matrix_scenes.cpp src\signals.cpp src\signals_silk.cpp src\art.cpp"
 set "COMMON=/nologo /std:c++17 /permissive- /EHsc /utf-8 /W4 /WX /O2 /MT /MP4 /DNDEBUG /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 /Isrc"
 fxc /nologo /O3 /T vs_4_0 /E VSMain /Fh "%B%\blit_vs.h" /Vn g_blit_vs src\blit.hlsl || goto failed
 fxc /nologo /O3 /T ps_4_0 /E PSMain /Fh "%B%\blit_ps.h" /Vn g_blit_ps src\blit.hlsl || goto failed
@@ -23,7 +23,7 @@ set ART="%B%\art.res" cabinet.lib
 rc /nologo /I src /fo "%B%\app.res" src\app.rc || goto failed
 cl %COMMON% /I"%B%" /Fo"%B%\\" src\main.cpp src\pet_window.cpp src\pet_smooth.cpp src\pet_pixel.cpp src\desktop.cpp src\settings.cpp %SCENES% src\tiles.cpp src\layer.cpp src\composition.cpp "%B%\app.res" %ART% /Fe:PixelDrift.exe /link /SUBSYSTEM:WINDOWS /MANIFEST:NO /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /DELAYLOAD:dcomp.dll /DELAYLOAD:d3d11.dll delayimp.lib user32.lib gdi32.lib shell32.lib wtsapi32.lib dwmapi.lib d3d11.lib dcomp.lib dxgi.lib uuid.lib || goto failed
 if /i not "%~1"=="test" goto ok
-set SCENEOBJS="%B%\scenes.obj" "%B%\snow.obj" "%B%\aurora.obj" "%B%\silk.obj" "%B%\eclipse.obj" "%B%\koi.obj" "%B%\reaction.obj" "%B%\sect.obj" "%B%\moonvale.obj" "%B%\art.obj" %ART%
+set SCENEOBJS="%B%\scenes.obj" "%B%\snow.obj" "%B%\aurora.obj" "%B%\silk.obj" "%B%\eclipse.obj" "%B%\koi.obj" "%B%\reaction.obj" "%B%\sect.obj" "%B%\moonvale.obj" "%B%\wheat_launch.obj" "%B%\matrix_scenes.obj" "%B%\signals.obj" "%B%\signals_silk.obj" "%B%\art.obj" %ART% gdi32.lib
 cl %COMMON% /Fo"%B%\\" tests\core_test.cpp %SCENEOBJS% /Fe:"%B%\core_test.exe" || goto failed
 "%B%\core_test.exe" || goto failed
 cl %COMMON% /Fo"%B%\\" tests\input_test.cpp %SCENEOBJS% "%B%\pet_window.obj" "%B%\pet_smooth.obj" "%B%\pet_pixel.obj" "%B%\settings.obj" "%B%\layer.obj" "%B%\tiles.obj" "%B%\composition.obj" "%B%\desktop.obj" /Fe:"%B%\input_test.exe" /link /SUBSYSTEM:CONSOLE user32.lib gdi32.lib shell32.lib wtsapi32.lib dwmapi.lib d3d11.lib dcomp.lib dxgi.lib uuid.lib || goto failed

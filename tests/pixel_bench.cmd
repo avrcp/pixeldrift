@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 rem Usage: pixel_bench.cmd [projectRoot]. Default build location is build\perf; PIXELDRIFT_BUILD overrides it.
-rem Runs the pet painter benchmark, then the four pixel scene painters.
+rem Runs the pet painter benchmark and pixel scene painters; older sources use the original four scenes.
 set "BENCH_SOURCE=%~dp0pixel_bench.cpp"
 set "SCENE_BENCH_SOURCE=%~dp0scene_bench.cpp"
 for %%I in ("%~dp0..") do set "PROJECT=%%~fI"
@@ -32,7 +32,11 @@ cl %COMMON% /Fo"%B%\\" "%BENCH_SOURCE%" src\pet_pixel.cpp src\art.cpp "%B%\art.r
 if errorlevel 1 goto failed
 type "%B%\results.csv"
 echo # results=%B%\results.csv
-cl %COMMON% /Fo"%B%\\" "%SCENE_BENCH_SOURCE%" src\scenes.cpp src\snow.cpp src\aurora.cpp src\silk.cpp src\eclipse.cpp src\koi.cpp src\reaction.cpp src\sect.cpp src\moonvale.cpp src\art.cpp "%B%\art.res" /Fe:"%B%\scene_bench.exe" /Fd:"%B%\scene_bench.pdb" /link /INCREMENTAL:NO user32.lib gdi32.lib cabinet.lib >"%B%\scene-build.log" 2>&1 || goto failed
+set "SCENE_EXTRA="
+set "SCENE_FLAGS="
+if exist src\signals_silk.cpp set "SCENE_EXTRA=src\wheat_launch.cpp src\matrix_scenes.cpp src\signals.cpp src\signals_silk.cpp"
+if defined SCENE_EXTRA set "SCENE_FLAGS=/DDRIFT_MORE_BENCH_SCENES"
+cl %COMMON% %SCENE_FLAGS% /Fo"%B%\\" "%SCENE_BENCH_SOURCE%" src\scenes.cpp src\snow.cpp src\aurora.cpp src\silk.cpp src\eclipse.cpp src\koi.cpp src\reaction.cpp src\sect.cpp src\moonvale.cpp %SCENE_EXTRA% src\art.cpp "%B%\art.res" /Fe:"%B%\scene_bench.exe" /Fd:"%B%\scene_bench.pdb" /link /INCREMENTAL:NO user32.lib gdi32.lib cabinet.lib >"%B%\scene-build.log" 2>&1 || goto failed
 "%B%\scene_bench.exe" >"%B%\scene_results.csv"
 if errorlevel 1 goto failed
 type "%B%\scene_results.csv"

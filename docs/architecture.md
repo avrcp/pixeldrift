@@ -133,8 +133,17 @@ Q 版使用原有的 78 × 78 人物素材和 160 × 120 逻辑画布。眼睑�
 - `src/pet_smooth.cpp` 组合原画、光轮和剑阵，`src/pet_pixel.cpp` 在独立像素原稿上绘制表情、玉蝶、莲花、剑阵与短时落点光波，以及 1.8 的剑花、音符、回礼法环、绕身花瓣、键帽星火和拖动残影。`src/pet_window.cpp` 管理透明窗口、拖动、输入注册和独立刷新时机。
 - `tools/bake.cpp` 用 Windows 图像组件缩放三张原稿，再压缩并由 `src/art.rc` 嵌入 EXE。运行时 `src/art.cpp` 按需解压。仓库保留了构建所需的 PNG。
 - `src/canvas.h` 提供像素坐标、裁剪、混色和固定种子的随机数。
-- `src/scenes.h` 中的 `World::reset` 构建静态底图。`render` 每帧复制底图，再按活动秒数和粒子密度叠加动态层。像素场景实现在 `scenes.cpp`、`snow.cpp` 与 `moonvale.cpp`，平滑画布定义在 `smooth.h`，独立的宗门动画位于 `src/sect.cpp`。
+- `src/scenes.h` 中的 `World::reset` 构建静态底图。`render` 每帧复制底图，再按活动秒数和粒子密度叠加动态层。像素场景分布在 `scenes.cpp`、`snow.cpp`、`moonvale.cpp`、`wheat_launch.cpp` 和 `matrix_scenes.cpp`；信号与系统场景使用 `signals.cpp` 和 `smooth.h` 的平滑画布，独立的宗门动画位于 `src/sect.cpp`。
 - `activity.h` 负责缩放裁切后的坐标换算和脉冲防抖，`reaction.cpp` 通过定长数组叠加短时光效。
 - `desktop.cpp` 管理图标层、桌面窗口与遮挡估算。`policy.h` 决定暂停原因和目标帧率。`main.cpp` 处理桌面和预览模式、托盘及消息循环。
 - `layer.cpp`、`tiles.cpp` 和 `composition.cpp` 分别负责三种输出。程序启动时延迟加载 Direct3D 库。
 - 新增场景时定义底图和动态函数，将新 ID 追加在 `Scene::Count` 前，按相同顺序在 `scenes.cpp` 的注册表添加名称、命令行标识和绘制函数。补上构建列表、交互配色和测试，不要重新排列已有的持久化 ID。
+
+## 托盘快捷控制
+
+- [PixelPerch](https://github.com/Rover1218/PixelPerch) 的紧凑入口和按场景展开值得借鉴，不移植替换任务栏、剪贴板记录或系统开关。
+- [Seelen UI](https://github.com/eythaann/seelen-ui) 将短任务做成独立小部件；浮光沿用自有托盘入口和当前壁纸／桌宠命令，不引入桌面外壳或额外后台服务。
+- Win32 快捷面板以托盘图标的屏幕坐标为锚点，按其所在显示器的 DPI 和工作区放置，找不到图标时回退到点击坐标。右键保留完整菜单。快捷面板没有独立动画、轮询或计时器；关闭时不更新内容。
+- 代码和素材均未从以上项目复制。自动回归覆盖布局及消息分发，真实多屏物理摆放需在相应环境验收。
+
+新增场景仅追加编号。历史场景命令保持原编号；新增的选择、启动和桌宠组合命令使用独立编号段。新版启动器先查询运行中实例所支持的场景数，避免把新场景发给旧实例后误报成功。

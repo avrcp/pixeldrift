@@ -1,4 +1,6 @@
+#include "brush_motion.h"
 #include "scenes.h"
+#include "pixel_shapes.h"
 #include <type_traits>
 
 namespace drift {
@@ -86,18 +88,23 @@ void harborBase(Canvas c) {
         int x=r.range(0,W-1),y=r.range(0,97);
         c.blend(x,y,0xffefd6,(.24f+.65f*r.unit())*(1-y*.007f));
     }
-    // Broken horizontal ribbons of cloud.
-    for (int j=0;j<32;++j) {
-        int x=r.range(-50,W), y=r.range(72,159), len=r.range(15,108);
-        if (std::abs(x+len/2-sunX)<63 && y>98) continue;
-        Color col=mix(c.get(std::max(0,x),y),0x492669,.35f);
-        for (int i=0;i<16;++i) {
-            int xx=x+r.range(0,len), yy=y-r.range(0,5);
-            int w=r.range(3,14)+len/8;
-            c.rect(xx,yy,w,1+(i%2),col);
-            if (yy==y) c.rect(xx+3,yy+2,w-3,1,mix(col,0xffb176,.59f));
-        }
-    }
+    // Slender cloud banks frame the opening around the sun rather than
+    // throwing short rectangles uniformly across the sky.
+    pixelShape(c,{{-12,84},{38,83},{50,78},{73,80},{87,75},{126,79},{116,82},
+                  {157,84},{174,87},{147,90},{113,87},{91,92},{42,90},{8,93},{-12,90}},0x5e3972);
+    pixelShape(c,{{-8,90},{39,89},{92,91},{113,87},{151,89},{139,91},{108,92},
+                  {91,94},{54,93},{30,96},{-8,94}},0x9c506f);
+    pixelShape(c,{{303,83},{335,80},{350,82},{374,76},{406,79},{437,73},{484,76},
+                  {484,90},{459,85},{433,87},{405,83},{367,89},{337,87},{318,88}},0x6e3d73);
+    pixelShape(c,{{337,85},{369,87},{406,82},{424,85},{453,83},{468,86},{484,86},
+                  {484,91},{450,89},{421,90},{399,86},{372,91},{341,91}},0xb55b73);
+    pixelShape(c,{{15,112},{42,109},{64,111},{78,107},{104,111},{124,114},
+                  {99,115},{82,114},{60,116},{24,115}},0xbc657f);
+    pixelShape(c,{{362,113},{394,107},{413,109},{432,103},{484,106},{484,115},
+                  {461,113},{437,116},{415,114},{391,118},{365,117}},0xc9727b);
+    c.rect(49,94,30,1,0xc16b7c);
+    c.rect(418,92,23,1,0xd17c82);
+    c.rect(443,117,29,1,0xe69683);
     glow(c,sunX,134,61,0xffbb5e,.58f);
     for (int y=-32;y<=32;++y) {
         int dx=int(std::sqrt(double(32*32-y*y)));
@@ -126,11 +133,11 @@ void harborBase(Canvas c) {
         int span=16+int(24*t);
         for (int x=-span*3;x<=span*3;++x)
             c.blend(sunX+x,y,0xff8058,(1.f-std::abs(float(x))/(span*3))*(1.f-t)*.83f);
-        for (int j=0;j<22;++j) {
+        for (int j=0;j<14;++j) {
             int x=r.range(0,W-1), w=r.range(1,9)+int(9*t), a=r.range(0,4);
             c.rect(x,y,w,1,mix(c.get(x,y),a==0?0xff976c:0x202051,.09f+.19f*r.unit()));
         }
-        for (int j=0;j<5;++j) {
+        for (int j=0;j<4;++j) {
             int x=sunX+r.range(-span,span)+r.range(-14,12), w=r.range(1,12);
             if (r.unit() > t*.87f)
                 c.rect(x,y,w,1,mix(c.get(x,y),j<3?0xff9860:0xffec94,r.unit()*(1.1f-t*.83f)));
@@ -164,6 +171,18 @@ void harborBase(Canvas c) {
         if (x<126 && x%4==0) pine(c,r,x,y+4,r.range(10,35)+(126-x)/3,0x11142c);
         if (x%2==0) c.line(x,y+1,x+r.range(-3,3),y-r.range(1,9),0x0c1026);
     }
+    // Whole rock faces and an interrupted tide rim read clearly at 2x.
+    pixelShape(c,{{1,226},{13,218},{31,227},{45,226},{58,240},{79,244},{89,252},
+                  {75,256},{60,250},{44,249},{38,240},{22,242},{9,237},{0,238}},0x211d36);
+    pixelShape(c,{{0,237},{22,242},{37,241},{44,249},{60,250},{76,257},{62,261},
+                  {43,255},{26,256},{17,247},{0,248}},0x171a30);
+    c.line(12,219,26,227,0x49324c);
+    c.line(40,226,48,231,0x51354e);
+    c.line(59,240,73,243,0x48334c);
+    pixelShape(c,{{390,283},{416,271},{432,269},{444,257},{465,250},{480,240},
+                  {480,258},{468,267},{452,268},{442,282},{425,282},{415,291}},0x1c1d37);
+    c.line(432,268,442,258,0x443349);
+    c.line(448,255,463,251,0x4f384d);
     for(int x : {9,31,60,82,104,123,443,463,478}) {
         int y=x<150?222+x/3:228+(480-x)/2;
         pine(c,r,x,y,r.range(45,80)+(x<70?43:0),0x0b0e23);
@@ -263,10 +282,11 @@ void harborFrame(Canvas c,double time,int density) {
     meteor(c,time,0xffebbe);
     for(int i=0;i<46;++i) {
         int y=rng.range(179,256), x=sunX+rng.range(-35,35);
-        x+=int(wave(time*.75+i*13.2)*5);
-        float a=.42f+.42f*wave(time*1.76+i*31.7);
-        int n=rng.range(2,9);
-        for(int j=0;j<n;++j) c.blend(x+j,y,0xffdf91,a*(1.f-(y-179)/106.f));
+        const float swell=wave(time*.65+(y-179)*.14+i*.083);
+        x=sunX+(x-sunX)*(66+y-179)/110+int(swell*3);
+        const float a=(.30f+.22f*swell)*(1.f-(y-179)/108.f);
+        const int n=rng.range(2,9);
+        lightStroke(c,x,y,n,i%4==0 ? 1 : 0,i%3==0 ? 0xffe5a5 : 0xefaf7c,0xb96778,a);
     }
     glow(c,365,123,7,0xffdb7c,.31f+.26f*wave(time*1.22));
     beacon(c,time);
@@ -345,15 +365,55 @@ void tideBase(Canvas c) {
         int x=rng.range(0,W-1),y=rng.range(0,H-1);
         c.blend(x,y,0xbdcff9,.07f+.45f*sq(rng.unit()));
     }
-    for(int i=0;i<6400;++i) {
+    // Broad luminous bodies and offset shadow lanes give the two arms
+    // mass. A second clustered pass adds filaments; empty gaps stay dark.
+    for(int arm=0;arm<2;++arm) {
+        for(int step=18;step<390;++step) {
+            const float t=step/390.f;
+            const double a=t*6.5+arm*tau*.5;
+            const float r=10.f+202.f*t;
+            const int dx=int(r*std::cos(a)), dy=int(r*std::sin(a)*.37-dx*.238);
+            const float tail=1.f-std::max(0.f,t-.77f)/.23f;
+            auto knot=[&](float center,float width) {
+                return sq(std::max(0.f,1.f-sq((t-center)/width)));
+            };
+            const float clump=std::max({knot(.29f+arm*.07f,.10f),
+                knot(.58f-arm*.05f,.13f),.60f*knot(.77f+arm*.03f,.09f)});
+            const int spill=int((2.f+5.f*t)*wave(a*2.9+arm));
+            const Color cold=arm?0x51419e:0x165e81;
+            const Color bright=arm?0xa182d5:0x61c9c7;
+            glow(c,259+dx,151+dy+spill,9+int(t*12+3.f*clump),cold,
+                (.035f+.047f*clump)*tail);
+            if(clump>.12f && step%2==0)
+                glow(c,259+dx,151+dy+spill/2,3+int(t*6),bright,.10f*clump*tail);
+            if(step%3==0 && t>.21f && t<.83f) {
+                const int offset=3+int(t*5);
+                glow(c,259+dx,151+dy+(arm?offset:-offset),4,0x0c132f,.05f*tail);
+            }
+        }
+    }
+    for(int i=0;i<3650;++i) {
         float t=rng.unit();
         double a=t*6.5+(i&1)*tau*.5+(.5-rng.unit())*(.22+.8*t);
         float rad=t*(196+rng.range(-17,16));
         int dx=int(rad*std::cos(a)), dy=int(rad*std::sin(a)*.37-dx*.238);
         int y=151+dy+rng.range(-9,9);
-        c.blend(259+dx,y,(i&1)?0x9d95ff:0x66ecff,(.17f+.57f*sq(rng.unit()))*(1.1f-t*.7f));
+        const float strength=(.10f+.48f*sq(rng.unit()))*(1.f-t*.70f);
+        c.blend(259+dx,y,(i&1)?0xad9bea:0x7cd9e5,strength);
+        if(i%43==0 && t>.2f && t<.83f) {
+            c.blend(260+dx,y,(i&1)?0xdab8f0:0x96f0ed,strength*.53f);
+            c.blend(259+dx,y+1,(i&1)?0xceabe8:0x7ce7db,strength*.36f);
+        }
     }
-    glow(c,259,151,21,0x5de3fb,.18f);
+    glow(c,258,150,29,0xe7bf9b,.25f);
+    glow(c,258,150,12,0xffdeb2,.68f);
+    pixelShape(c,{{250,151},{254,148},{260,147},{266,148},{263,151},{257,153},{252,153}},0xe8c4a3);
+    c.rect(255,150,7,1,0xffe6ba);
+    c.rect(257,149,3,1,0xfff3d6);
+    for (const auto& p : {PixelPoint{88,83},PixelPoint{151,198},PixelPoint{330,66},PixelPoint{390,187}}) {
+        glow(c,p.x,p.y,5,0x87b9e3,.19f);
+        star(c,p.x,p.y,0xd3e4f5,.66f);
+    }
 }
 void tideFrame(Canvas c,double time,int density) {
     Rng rng{78274};
@@ -364,9 +424,30 @@ void tideFrame(Canvas c,double time,int density) {
         int dx=int(rad*std::cos(a)), dy=int(rad*std::sin(a)*.37-dx*.238);
         int x=259+dx,y=151+dy+rng.range(-7,7);
         Color col=i%9==0?0xffddac:i%3?0x63eeff:0xb9abff;
-        float f=.53f+.45f*wave(time*(.4+rng.unit())+i*13.4);
-        if(i%22==0) { glow(c,x,y,4,col,.21f*f); star(c,x,y,col,f); }
+        float f=.33f+.25f*wave(time*(.28+rng.unit()*.34)+i*13.4);
+        if(i%28==0) { glow(c,x,y,4,col,.16f*f); star(c,x,y,col,f); }
         else c.blend(x,y,col,f);
+    }
+    // Pigment glints travel along the existing arms, not around a rigid ring.
+    const int strokes=std::clamp(density/4,10,37);
+    for(int i=0;i<strokes;++i) {
+        const int arm=i%2;
+        const double u=std::fmod(time*.020+((i/2)*.227+arm*.047),1.);
+        const double a=u*6.5+arm*tau*.5;
+        const double radius=12.+197.*u;
+        const double ca=std::cos(a), sa=std::sin(a);
+        const int dx=int(radius*ca);
+        const int dy=int(radius*sa*.37-dx*.238);
+        const double vx=197.*ca-6.5*radius*sa;
+        const double vy=.37*(197.*sa+6.5*radius*ca)-.238*vx;
+        const float fade=float(std::min({1.,u*8.,(1.-u)*5.}));
+        for(int j=0;j<6;++j) {
+            const int sx=259+dx+int(vx*j*.0011);
+            const int sy=151+dy+int(vy*j*.0011);
+            const float coat=fade*(j==0 || j==5 ? .15f : .34f);
+            c.blend(sx,sy,arm ? 0xb5a1e7 : 0x8bdde3,coat);
+            if(j==2 || j==3) c.blend(sx,sy+1,arm ? 0x75599b : 0x5298ad,coat*.38f);
+        }
     }
     for(int i=0;i<36;++i) {
         int x=rng.range(0,W-1), y=rng.range(0,H-1);
@@ -391,7 +472,14 @@ constexpr SceneDef scenes[]{
     entry<Smooth,eclipseBase,eclipseFrame>(L"eclipse",L"日蚀星环"),
     entry<Smooth,koiBase,koiFrame>(L"koi",L"锦鲤荷塘"),
     {L"sect",L"云海仙宗",true,SectWidth,SectHeight,loadSect,sectFrame},
-    entry<Canvas,moonvaleBase,moonvaleFrame>(L"moonvale",L"月隐仙阙")
+    entry<Canvas,moonvaleBase,moonvaleFrame>(L"moonvale",L"月隐仙阙"),
+    entry<Canvas,wheatBase,wheatFrame>(L"wheatnight",L"麦浪星夜"),
+    entry<Canvas,matrixRainBase,matrixRainFrame>(L"matrixrain",L"矩阵 · 代码雨"),
+    entry<Canvas,matrixAlleyBase,matrixAlleyFrame>(L"matrixalley",L"矩阵 · 雨巷"),
+    entry<Canvas,matrixGridBase,matrixGridFrame>(L"matrixgrid",L"矩阵 · 构造空间"),
+    entry<Canvas,nightLaunchBase,nightLaunchFrame>(L"nightlaunch",L"海岸夜航"),
+    entry<Smooth,signalsBase,signalsFrame>(L"signals",L"信号与系统"),
+    {L"signals-silk",L"信号与系统 · 柔光",true,SW,SH,signalSilkBase,signalSilkFrame}
 };
 static_assert(sizeof(scenes)/sizeof(scenes[0])==sceneCount);
 } // namespace

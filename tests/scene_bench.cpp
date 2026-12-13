@@ -70,7 +70,12 @@ int main() {
     std::puts("# QPC painter-only elapsed time per frame; 15 passes over a 60s timeline at 12 FPS, density 100.");
     std::puts("# The base copy, hashing and warmup are excluded. Every frame is painted onto a fresh copy of the base.");
     std::puts("scene,width_px,height_px,frames_per_trial,trials,median_us_per_frame,mean_us_per_frame,min_us_per_frame,max_us_per_frame,timeline_hash");
-    for (drift::Scene scene : {drift::Scene::Harbor, drift::Scene::Station, drift::Scene::Tide, drift::Scene::Moonvale}) {
+    for (drift::Scene scene : {drift::Scene::Harbor, drift::Scene::Station, drift::Scene::Tide, drift::Scene::Moonvale
+#ifdef DRIFT_MORE_BENCH_SCENES
+        , drift::Scene::WheatNight, drift::Scene::MatrixRain, drift::Scene::MatrixAlley,
+        drift::Scene::MatrixGrid, drift::Scene::NightLaunch
+#endif
+        }) {
         if (!run(scene, frequency.QuadPart)) {
             std::fprintf(stderr, "FAIL: scene reset or nondeterministic frames (%d)\n", int(scene));
             return 1;

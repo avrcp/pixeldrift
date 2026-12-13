@@ -1,4 +1,6 @@
+#include "brush_motion.h"
 #include "scenes.h"
+#include "pixel_shapes.h"
 #include <cmath>
 #include <algorithm>
 
@@ -199,22 +201,32 @@ void snowBase(Canvas c) {
             c.dot(397+x,60+y,d>169?0xb5d7e0:0xe3eff2);
     }
 
-    const SnowPoint far[] = {{0,139},{29,128},{43,133},{74,110},{91,119},{120,88},
-        {142,111},{160,98},{184,121},{203,108},{231,129},{264,103},{292,124},
-        {321,94},{347,118},{374,99},{405,126},{439,109},{480,133}};
-    snowRidge(c, far, 0x41566fu);
+    const SnowPoint far[] = {{0,139},{35,132},{65,111},{80,109},{93,101},{109,98},
+        {124,80},{130,84},{139,83},{152,98},{172,107},{187,121},{209,111},
+        {234,126},{259,116},{274,105},{286,107},{312,81},{318,84},{329,100},
+        {338,102},{354,115},{374,101},{394,115},{407,129},{439,114},{480,137}};
+    snowRidge(c,far,0x3c546bu);
+    pixelShape(c,{{67,112},{83,110},{94,102},{111,100},{124,80},{130,86},{139,86},
+                  {152,100},{145,102},{138,98},{133,100},{130,110},{122,108},{117,120},
+                  {110,120},{100,126},{87,127}},0x637b91);
+    pixelShape(c,{{124,83},{122,99},{114,107},{110,116},{102,118},{111,108},{117,96}},0x9aacbd);
+    pixelShape(c,{{130,88},{137,90},{149,101},{152,108},{169,111},{186,123},
+                  {164,122},{151,117},{145,111},{133,108}},0x4e657e);
+    pixelShape(c,{{273,107},{288,107},{312,81},{318,86},{328,101},{340,105},{353,117},
+                  {339,118},{330,112},{320,110},{314,103},{306,109},{296,110},
+                  {285,119},{267,122}},0x59728a);
+    pixelShape(c,{{289,109},{311,83},{315,92},{308,96},{306,102},{299,104},{297,110}},0x829aab);
+    pixelShape(c,{{354,117},{374,102},{394,115},{385,116},{378,111},
+                  {373,115},{365,117},{361,122}},0x526e86);
     const SnowPoint middle[] = {{0,170},{28,157},{53,167},{84,143},{105,149},{138,126},
         {163,148},{184,132},{205,153},{236,136},{265,151},{291,140},{319,158},
         {349,145},{379,161},{410,143},{441,160},{480,150}};
     snowRidge(c, middle, 0x30475fu);
-    // Broken, angular snow seams describe the slopes without outlining them all.
-    c.line(96,118,120,90,0x698097u); c.line(120,90,136,108,0x5a718bu);
-    c.line(121,92,113,113,0x7890a4u); c.line(113,113,101,125,0x526e88u);
-    c.line(150,111,160,100,0x5c7690u); c.line(160,100,179,121,0x58728bu);
-    c.line(307,111,321,96,0x6c8297u); c.line(321,96,337,115,0x60788fu);
-    c.line(357,116,374,101,0x5b758fu); c.line(374,101,385,117,0x566f87u);
-    c.line(120,144,138,128,0x5e7c95u); c.line(138,128,149,143,0x53728bu);
-    c.line(176,143,184,134,0x54758eu);
+    // A few broad mid-distance shoulders instead of identical outlined peaks.
+    pixelShape(c,{{80,158},{108,148},{137,127},{151,137},{161,149},{151,154},
+                  {143,144},{134,143},{123,149},{115,150},{102,156}},0x48647e);
+    pixelShape(c,{{157,151},{174,142},{184,132},{201,149},{187,145},{177,148}},0x405c75);
+    pixelShape(c,{{342,154},{355,146},{374,152},{362,153},{353,158}},0x456178);
 
     const SnowPoint forest[] = {{0,192},{42,183},{81,187},{121,175},{166,184},
         {207,176},{252,187},{291,176},{336,185},{379,178},{424,183},{480,172}};
@@ -290,6 +302,21 @@ void snowBase(Canvas c) {
     c.rect(391,145,8,11,0x3e4b50u);
     c.rect(389,143,12,3,0xa3b7c1u);
     c.rect(391,146,8,2,0x738996u);
+    // Clusters of roof snow and dark exposed slate describe two planes.
+    pixelShape(c,{{308,171},{319,161},{361,158},{379,158},{377,160},{353,161},
+                  {345,164},{331,163},{326,166},{318,166},{315,171}},0xb2c3cf);
+    pixelShape(c,{{376,160},{405,156},{430,171},{418,172},{409,167},{402,168},
+                  {396,163},{389,164},{385,161}},0x8099ae);
+    c.rect(306,176,129,2,0x1d2c3a);
+    c.line(312,173,426,173,0x92a9ba);
+    for(int x : {318,337,356,376,395,416,428}) {
+        c.rect(x,175,2,5,0x3a4c54);
+        c.dot(x,175,0x93a4a6);
+    }
+    c.rect(356,174,26,8,0x283946);
+    c.rect(357,174,24,1,0x8e9f9e);
+    c.rect(360,177,18,1,0xc1ae83);
+    for (int x : {362,367,372,377}) c.dot(x,178,0xa68e6b);
 
     // Open shelter and a small warm platform lantern.
     c.rect(270,190,3,31,0x304653u);
@@ -316,6 +343,12 @@ void snowBase(Canvas c) {
     c.rect(391,220,19,2,0xc8ae87u);
     c.rect(329,228,13,1,0x888d85u);
     c.rect(394,228,11,1,0x8d9188u);
+    // Amber spills stay on the lit platform and widen away from the panes.
+    for (int x : {333,367,400}) for (int y=219;y<226;++y) {
+        const int span=4+(y-219)*2;
+        for(int k=-span;k<=span;++k)
+            c.blend(x+k,y,0xe8af69,.25f*(1.f-std::abs(float(k))/float(span+1)));
+    }
 
     // Telegraph poles and sagging wire: one clear dark silhouette.
     c.rect(235,160,3,69,0x283e50u);
@@ -359,6 +392,12 @@ void snowBase(Canvas c) {
             if(f>0.f) c.blend(x+i,y+j,0xffb858,f*f*(x==445?.42f:.24f));
         }
     }
+    pixelShape(c,{{14,299},{39,283},{57,285},{71,282},{91,286},{108,285},
+                  {126,292},{160,294},{171,299}},0xa5bac9);
+    pixelShape(c,{{201,299},{235,285},{261,286},{285,282},{315,287},{334,293},{357,294},
+                  {366,299}},0x8ca8bd);
+    c.line(62,286,72,284,0xc0ccd4);
+    c.line(238,285,263,286,0xacc1cc);
     snowPine(c,462,273,63,true);
     snowPine(c,479,282,45,true);
     // Isolated near-field grasses under tiny caps of snow.
@@ -371,13 +410,18 @@ void snowBase(Canvas c) {
 }
 
 void snowFrame(Canvas c, double seconds, int density) {
-    for(int i=0;i<16;++i) {
-        float a=float(std::fmod(seconds*.13+i/16.,1.));
-        int x=395+int(28*a+std::sin(a*9.+seconds*.47)*a*5);
-        int y=142-int(36*a);
-        int w=1+int(a*5);
-        for(int j=-w;j<=w;++j)
-            c.blend(x+j,y,0xd3e3ef,.32f*(1.f-a));
+    // A single slow gust leans the smoke plume and the foreground flurries
+    // together. The chimney stays the fixed emitter, and sparse close flakes
+    // show wind direction without adding another particle field.
+    const float gust=snowWave(seconds*.22,0.f)*.72f+snowWave(seconds*.41,1.1f)*.28f;
+    for(int i=0;i<14;++i) {
+        const float a=float(std::fmod(seconds*.11+i/14.,1.));
+        const float drift=13.f*a+(20.f+11.f*gust)*a*a;
+        const int x=395+int(drift+snowWave(seconds*.36,a*7.f)*a*3.f);
+        const int y=143-int(36*a);
+        const int len=3+int(6*a);
+        const float opacity=.45f*(1.f-a)*std::min(1.f,a*16.f);
+        lightStroke(c,x-len/2,y,len,-1,a<.24f ? 0xd1c4b1 : 0xb6cfe2,0x758ca6,opacity);
     }
     Rng flakes{85621u};
     const int count = std::clamp(density, 25, 175) * 150 / 100;
@@ -390,12 +434,15 @@ void snowFrame(Canvas c, double seconds, int density) {
         const double fall=std::fmod(static_cast<double>(y0)+seconds*speed,324.0);
         const double wind=std::fmod(static_cast<double>(x0)+seconds*(1.4+depth*2.5),520.0);
         const int y=static_cast<int>(fall)-12;
-        const int x=static_cast<int>(wind+static_cast<double>(snowWave(seconds*0.32,phase))*4.0)-20;
-        const Color color=depth>0.68f ? 0xc8d7dfu : 0x7b9bb3u;
-        c.dot(x,y,color);
-        if (depth>0.88f) {
-            c.dot(x,y+1,0xadc6d4u);
-            c.dot(x+1,y,0x9db8cbu);
+        const float sway=snowWave(seconds*.32,phase)*2.f+gust*depth*9.f;
+        const int x=static_cast<int>(wind+double(sway))-20;
+        if(depth>.88f) {
+            const int trail=gust>.22f?2:(gust<-.55f?0:1);
+            c.blend(x-trail,y-2,0xa2bed1,.27f);
+            c.blend(x-(trail+1)/2,y-1,0xc3d8e3,.52f);
+            c.dot(x,y,0xd9e4e7);
+        } else {
+            c.blend(x,y,depth>.68f?0xc8d7dfu:0x91b1c7u,.35f+.63f*depth);
         }
     }
     const int nose=stationTrain(seconds);

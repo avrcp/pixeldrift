@@ -15,7 +15,33 @@ enum Command : int {
     PetStyle0=160, PetTheme0=170, PetSize0=180,
     LaunchScene0=200, LaunchSolo0=210, LaunchPair0=220
 };
-static_assert(sceneCount<=9);
+// Keep legacy command IDs untouched, including gaps between command groups.
+constexpr int legacyScenes=9, extendedSlots=20, extraScene=300, extraLaunch=320;
+static_assert(sceneCount>=legacyScenes && sceneCount-legacyScenes<=extendedSlots);
+constexpr WPARAM sceneCapacityQuery=23;
+enum class SceneLaunch { Keep, Solo, Pair };
+constexpr int selectSceneCommand(int index) {
+    return index<legacyScenes ? Scene0+index : extraScene+index-legacyScenes;
+}
+constexpr int launchSceneCommand(int index, SceneLaunch launch) {
+    const int mode=int(launch);
+    return index<legacyScenes ? LaunchScene0+10*mode+index : extraLaunch+extendedSlots*mode+index-legacyScenes;
+}
+struct SceneCommand { int index=-1; bool launch=false; SceneLaunch mode=SceneLaunch::Keep; };
+constexpr SceneCommand decodeSceneCommand(int id) {
+    if(id<Scene0) return {};
+    if(id>=Scene0 && id<Scene0+legacyScenes) return {id-Scene0,false,SceneLaunch::Keep};
+    if(id>=extraScene && id<extraScene+sceneCount-legacyScenes) return {legacyScenes+id-extraScene,false,SceneLaunch::Keep};
+    for(int m=0;m<3;++m) {
+        const int v=id-(LaunchScene0+10*m), e=id-(extraLaunch+extendedSlots*m);
+        if(v>=0 && v<legacyScenes) return {v,true,SceneLaunch(m)};
+        if(e>=0 && e<sceneCount-legacyScenes) return {legacyScenes+e,true,SceneLaunch(m)};
+    }
+    return {};
+}
+constexpr int sceneForKey(WPARAM key) {
+    return key>='1' && key<='9' ? int(key-'1') : key=='0' && sceneCount>9 ? 9 : -1;
+}
 struct PetSettings {
     static constexpr int home=-100000;
     int style=0,theme=0,size=1,x=home,y=home;

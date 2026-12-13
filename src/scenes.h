@@ -7,7 +7,7 @@
 
 namespace drift {
 // Existing numeric IDs are part of the INI and controller protocol.
-enum class Scene { Harbor, Station, Tide, Aurora, Silk, Eclipse, Koi, Sect, Moonvale, Count };
+enum class Scene { Harbor, Station, Tide, Aurora, Silk, Eclipse, Koi, Sect, Moonvale, WheatNight, MatrixRain, MatrixAlley, MatrixGrid, NightLaunch, Signals, SignalsSilk, Count };
 constexpr int sceneCount=int(Scene::Count);
 inline bool validScene(int id) { return unsigned(id)<unsigned(sceneCount); }
 struct SceneDef {
@@ -21,6 +21,13 @@ struct SceneDef {
 const SceneDef& sceneDef(Scene id);
 void moonvaleBase(Canvas c);
 void moonvaleFrame(Canvas c,double seconds,int density);
+void wheatBase(Canvas); void wheatFrame(Canvas,double,int);
+void matrixRainBase(Canvas); void matrixRainFrame(Canvas,double,int);
+void matrixAlleyBase(Canvas); void matrixAlleyFrame(Canvas,double,int);
+void matrixGridBase(Canvas); void matrixGridFrame(Canvas,double,int);
+void nightLaunchBase(Canvas); void nightLaunchFrame(Canvas,double,int);
+bool signalSilkBase(Color*); void signalSilkFrame(Color*,double,int);
+void signalsBase(Smooth); void signalsFrame(Smooth,double,int);
 void sectFrame(Color* frame,double seconds,int density);
 
 // Where a named traveller stands at a given scene time. Painters and tests

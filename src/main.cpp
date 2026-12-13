@@ -8,6 +8,7 @@
 #include "pet_window.h"
 #include "chibi_preview.h"
 #include <shellapi.h>
+#include <dwmapi.h>
 #include <wtsapi32.h>
 #include <cwchar>
 #include <iterator>
@@ -21,13 +22,28 @@ constexpr const wchar_t* stateNames[]={L"播放中",L"已暂停",L"桌面已遮�
     L"显示器已关闭",L"电池供电已暂停",L"正在重连桌面",L"预览已最小化"};
 constexpr const wchar_t* backendNames[]={L"自动选择",L"GDI 局部更新",L"Direct3D 11",L"轻量合成"};
 constexpr UINT trayEvent=WM_APP+12;
+constexpr wchar_t quickClass[]=L"PixelDrift.QuickControls.6D19";
+constexpr int quickAction=501, quickContext=502, quickMore=503;
+
+// Tray rectangles are in screen coordinates, including negative secondary
+// monitor positions. Stay within that monitor's work area.
+RECT quickPlacement(RECT work, RECT anchor, int width, int height, int gap) {
+    const LONG w=std::clamp<LONG>(width,1,work.right-work.left);
+    const LONG h=std::clamp<LONG>(height,1,work.bottom-work.top);
+    const LONG x=std::clamp(anchor.right-w,work.left,work.right-w);
+    const LONG above=anchor.top-h-gap, below=anchor.bottom+gap;
+    const LONG y=std::clamp(above>=work.top?above:below,work.top,work.bottom-h);
+    return {x,y,x+w,y+h};
+}
 constexpr double never=1.e15;
 double now() { return secondsNow(); }
 
 World world;
 struct Engine {
     HINSTANCE instance{};
-    HWND control{},surface{};
+    HWND control{},surface{},quick{},quickTitle{},quickStatus{};
+    HWND quickButtons[3]{};
+    HFONT quickFont{},quickHeading{};
     HICON icon{};
     UINT taskbar{};
     Settings cfg;
@@ -63,6 +79,10 @@ struct Engine {
     void monitor();
     void updateTray(bool force);
     void showMenu();
+    void showQuick();
+    void updateQuick();
+    void layoutQuick();
+    LRESULT quickMessage(HWND w,UINT m,WPARAM wp,LPARAM lp);
     void command(int id,int launchStyle=-1);
     LRESULT message(HWND w,UINT msg,WPARAM wp,LPARAM lp);
     int run();
@@ -249,6 +269,7 @@ void Engine::updateTray(bool force) {
         SetWindowTextW(control,text);
         return;
     }
+    updateQuick();
     NOTIFYICONDATAW n{}; n.cbSize=sizeof n; n.hWnd=control; n.uID=1;
     n.hIcon=icon; n.uCallbackMessage=trayEvent; n.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
     wcscpy_s(n.szTip,detail);
@@ -256,8 +277,143 @@ void Engine::updateTray(bool force) {
     tray=Shell_NotifyIconW(tray?NIM_MODIFY:NIM_ADD,&n)!=FALSE;
 }
 
+LRESULT CALLBACK quickProc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
+    return app.quickMessage(w,m,wp,lp);
+}
+
+void Engine::layoutQuick() {
+    RECT bounds{};
+    if(!quick || !GetClientRect(quick,&bounds)) return;
+    UINT dpi=GetDpiForWindow(quick);
+    if(!dpi) dpi=USER_DEFAULT_SCREEN_DPI;
+    auto px=[&](int n){ return MulDiv(n,int(dpi),USER_DEFAULT_SCREEN_DPI); };
+    HFONT ordinary=CreateFontW(-px(14),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,0,0,L"Segoe UI");
+    HFONT heading=CreateFontW(-px(20),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,0,0,L"Segoe UI");
+    auto font=[](HWND w,HFONT f) {
+        SendMessageW(w,WM_SETFONT,f?WPARAM(f):WPARAM(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
+    };
+    font(quickTitle,heading);
+    font(quickStatus,ordinary);
+    for(HWND button:quickButtons) font(button,ordinary);
+    if(quickFont) DeleteObject(quickFont);
+    if(quickHeading) DeleteObject(quickHeading);
+    quickFont=ordinary;
+    quickHeading=heading;
+    const int inset=px(16), gap=px(8), width=std::max(0,int(bounds.right)-2*inset);
+    MoveWindow(quickTitle,inset,px(13),width,px(27),TRUE);
+    MoveWindow(quickStatus,inset,px(42),width,px(22),TRUE);
+    const int available=std::max(0,width-2*gap);
+    for(int i=0;i<3;++i) {
+        const int left=i*available/3, right=(i+1)*available/3;
+        MoveWindow(quickButtons[i],inset+i*gap+left,px(75),right-left,px(34),TRUE);
+    }
+}
+
+void Engine::updateQuick() {
+    if(!quick || !IsWindowVisible(quick)) return;
+    SetWindowTextW(quickTitle,opts.petOnly?L"青岚 · 双剑":sceneDef(cfg.scene).name);
+    wchar_t status[100]{};
+    if(opts.petOnly) swprintf_s(status,L"%s%s",stateNames[int(policy.state())],
+        pet.failed?L" · 悬浮窗重试中":L"");
+    else swprintf_s(status,L"%s · %d FPS · 桌宠%s",stateNames[int(policy.state())],rate(),
+        cfg.pet.enabled?L"已开启":L"已关闭");
+    SetWindowTextW(quickStatus,status);
+    SetWindowTextW(quickButtons[0],policy.manual?L"继续播放":L"暂停播放");
+    SetWindowTextW(quickButtons[1],opts.petOnly?L"唤起灵阵":L"下一幕");
+}
+
+void Engine::showQuick() {
+    if(opts.preview || menuOpen || closing || policy.locked || policy.off) return;
+    RECT anchor{};
+    NOTIFYICONIDENTIFIER id{};
+    id.cbSize=sizeof id; id.hWnd=control; id.uID=1;
+    if(FAILED(Shell_NotifyIconGetRect(&id,&anchor))) {
+        POINT cursor{};
+        if(!GetCursorPos(&cursor)) { showMenu(); return; }
+        anchor={cursor.x,cursor.y,cursor.x,cursor.y};
+    }
+    const HMONITOR monitor=MonitorFromRect(&anchor,MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info{}; info.cbSize=sizeof info;
+    if(!GetMonitorInfoW(monitor,&info)) { showMenu(); return; }
+    if(!quick) {
+        WNDCLASSW klass{};
+        klass.hInstance=instance; klass.lpfnWndProc=quickProc; klass.lpszClassName=quickClass;
+        klass.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+        klass.hbrBackground=GetSysColorBrush(COLOR_WINDOW);
+        if(!RegisterClassW(&klass) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) { showMenu(); return; }
+        quick=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT,quickClass,L"浮光快捷控制",
+            WS_POPUP|WS_BORDER|WS_CLIPCHILDREN,anchor.left,anchor.top,1,1,control,nullptr,instance,nullptr);
+        if(!quick) { showMenu(); return; }
+        const DWORD corner=2; // DWMWCP_ROUND, optional on Windows 11.
+        DwmSetWindowAttribute(quick,33,&corner,sizeof corner); // DWMWA_WINDOW_CORNER_PREFERENCE
+        quickTitle=CreateWindowW(L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_ENDELLIPSIS,0,0,0,0,quick,nullptr,instance,nullptr);
+        quickStatus=CreateWindowW(L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_ENDELLIPSIS,0,0,0,0,quick,nullptr,instance,nullptr);
+        for(int i=0;i<3;++i)
+            quickButtons[i]=CreateWindowW(L"BUTTON",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,
+                0,0,0,0,quick,reinterpret_cast<HMENU>(INT_PTR(quickAction+i)),instance,nullptr);
+        if(!quickTitle || !quickStatus || !quickButtons[0] || !quickButtons[1] || !quickButtons[2]) {
+            DestroyWindow(quick); showMenu(); return;
+        }
+        SetWindowTextW(quickButtons[2],L"完整设置");
+    } else {
+        // Move to the target monitor before reading the popup's effective DPI.
+        SetWindowPos(quick,nullptr,anchor.left,anchor.top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+    }
+    UINT dpi=GetDpiForWindow(quick);
+    if(!dpi) dpi=USER_DEFAULT_SCREEN_DPI;
+    auto px=[&](int n){ return MulDiv(n,int(dpi),USER_DEFAULT_SCREEN_DPI); };
+    const RECT r=quickPlacement(info.rcWork,anchor,px(326),px(125),px(8));
+    SetWindowPos(quick,HWND_TOPMOST,r.left,r.top,r.right-r.left,r.bottom-r.top,
+        SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    layoutQuick();
+    updateQuick();
+    if(!SetForegroundWindow(quick) && GetForegroundWindow()!=quick) {
+        // A denied activation would otherwise leave a topmost popup that
+        // cannot receive Escape or an inactive-window notification.
+        ShowWindow(quick,SW_HIDE);
+        showMenu();
+        return;
+    }
+    SetFocus(quickButtons[0]);
+}
+
+LRESULT Engine::quickMessage(HWND w,UINT m,WPARAM wp,LPARAM lp) {
+    switch(m) {
+    case WM_ACTIVATE:
+        if(LOWORD(wp)==WA_INACTIVE) ShowWindow(w,SW_HIDE);
+        return 0;
+    case WM_CLOSE:
+        ShowWindow(w,SW_HIDE); return 0;
+    case WM_DPICHANGED:
+        if (const auto* r=reinterpret_cast<const RECT*>(lp)) {
+            SetWindowPos(w,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,
+                SWP_NOZORDER|SWP_NOACTIVATE);
+            layoutQuick();
+        }
+        return 0;
+    case WM_COMMAND:
+        if(LOWORD(wp)==IDCANCEL) { ShowWindow(w,SW_HIDE); return 0; }
+        if(HIWORD(wp)!=BN_CLICKED) break;
+        switch(LOWORD(wp)) {
+        case quickAction: command(Toggle); return 0;
+        case quickContext:
+            command(opts.petOnly?int(PetAura):selectSceneCommand((int(cfg.scene)+1)%sceneCount)); return 0;
+        case quickMore: showMenu(); return 0;
+        }
+        break;
+    case WM_NCDESTROY:
+        quick=nullptr;
+        if(quickFont) DeleteObject(quickFont);
+        if(quickHeading) DeleteObject(quickHeading);
+        quickFont=quickHeading=nullptr;
+        break;
+    }
+    return DefWindowProcW(w,m,wp,lp);
+}
+
 void Engine::showMenu() {
     if (menuOpen || closing) return;
+    if(quick) ShowWindow(quick,SW_HIDE);
     menuOpen=true;
     HMENU menu=CreatePopupMenu();
     auto item=[&](int id,const wchar_t* label,bool checked=false) {
@@ -307,8 +463,9 @@ void Engine::showMenu() {
             auto& def=sceneDef(Scene(i));
             if(i && def.smooth!=sceneDef(Scene(i-1)).smooth) split();
             wchar_t label[60]{};
-            swprintf_s(label,L"&%d    %s\t%s",i+1,def.name,def.smooth?L"柔光":L"像素");
-            item(Scene0+i,label,i==int(cfg.scene));
+            if(i<10) swprintf_s(label,L"&%d    %s\t%s",i==9?0:i+1,def.name,def.smooth?L"柔光":L"像素");
+            else swprintf_s(label,L"%d    %s\t%s",i+1,def.name,def.smooth?L"柔光":L"像素");
+            item(selectSceneCommand(i),label,i==int(cfg.scene));
         }
         split();
         const wchar_t* fpsNames[]{L"6 FPS    省电",L"12 FPS    默认",L"20 FPS",L"30 FPS"};
@@ -368,12 +525,9 @@ void Engine::command(int id,int launchStyle) {
     }
     // A launcher can change an existing desktop or upgrade a standalone pet.
     // Like startup overrides this changes the session, not the saved defaults.
-    const int preset=id>=LaunchPair0?LaunchPair0:id>=LaunchSolo0?LaunchSolo0:LaunchScene0;
-    const bool launch=id>=LaunchScene0 && id<preset+sceneCount;
-    if(launch) {
-        if(opts.preview) return;
-        id=Scene0+id-preset;
-    }
+    const auto selection=decodeSceneCommand(id);
+    const bool launch=selection.launch;
+    if(launch && opts.preview) return;
     if(!launch && opts.petOnly && id!=Toggle && id!=Pause && id!=Resume && id!=ToggleBattery) return;
     if(id==Toggle || id==Pause || id==Resume) policy.manual=(id==Toggle?!policy.manual:id==Pause);
     else if(id==ToggleCover) { cfg.autoPause=!cfg.autoPause; persist=true; }
@@ -382,12 +536,12 @@ void Engine::command(int id,int launchStyle) {
         cfg.interaction=!cfg.interaction; resetInput(); needsFrame=true; persist=true;
     }
     else if(id==Reconnect) { needsAttach=true; failures=0; }
-    else if (id>=Scene0 && id<Scene0+sceneCount) {
+    else if (selection.index>=0) {
         const int oldW=world.width(),oldH=world.height();
-        if(!world.reset(Scene(id-Scene0))) return;
+        if(!world.reset(Scene(selection.index))) return;
         if(launch) {
             if(opts.petOnly) { opts.petOnly=false; policy.ready=false; needsAttach=true; }
-            if(preset!=LaunchScene0) cfg.pet.enabled=preset==LaunchPair0;
+            if(selection.mode!=SceneLaunch::Keep) cfg.pet.enabled=selection.mode==SceneLaunch::Pair;
             if(launchStyle>=0) cfg.pet.style=launchStyle;
         }
         cfg.scene=world.scene;
@@ -413,6 +567,7 @@ void Engine::command(int id,int launchStyle) {
 
 LRESULT Engine::message(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(taskbar && msg==taskbar && !opts.preview) {
+        if(quick) ShowWindow(quick,SW_HIDE);
         tray=false; needsAttach=true; nextCheck=now()+.6; return 0;
     }
     switch(msg) {
@@ -420,9 +575,12 @@ LRESULT Engine::message(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_CLOSE: command(Quit); return 0;
     case WM_QUERYENDSESSION: return TRUE;
     case WM_ENDSESSION: if(wp) command(Quit); return 0;
-    case WM_DISPLAYCHANGE: pet.resetLayout(); needsAttach=true; nextCheck=now()+.5; return 0;
+    case WM_DISPLAYCHANGE:
+        if(quick) ShowWindow(quick,SW_HIDE);
+        pet.resetLayout(); needsAttach=true; nextCheck=now()+.5; return 0;
     case WM_SETTINGCHANGE:
         if(wp==SPI_SETWORKAREA || wp==SPI_SETDESKWALLPAPER) {
+            if(quick) ShowWindow(quick,SW_HIDE);
             pet.resetLayout(); needsAttach=true; nextCheck=now()+.5;
         }
         break;
@@ -431,6 +589,7 @@ LRESULT Engine::message(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             policy.locked=true;
         if(wp==WTS_SESSION_UNLOCK || wp==WTS_CONSOLE_CONNECT || wp==WTS_REMOTE_CONNECT)
             policy.locked=false;
+        if(policy.locked && quick) ShowWindow(quick,SW_HIDE);
         nextCheck=0; return 0;
     case WM_POWERBROADCAST:
         if(wp==PBT_POWERSETTINGCHANGE && lp) {
@@ -440,6 +599,7 @@ LRESULT Engine::message(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         }
         if(wp==PBT_APMSUSPEND) policy.off=true;
         if(wp==PBT_APMRESUMEAUTOMATIC || wp==PBT_APMRESUMESUSPEND) policy.off=false;
+        if(policy.off && quick) ShowWindow(quick,SW_HIDE);
         nextCheck=0; return TRUE;
     case WM_SIZE:
         if(opts.preview) { policy.minimized=wp==SIZE_MINIMIZED; nextCheck=0; }
@@ -451,9 +611,9 @@ LRESULT Engine::message(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(!opts.preview) break;
         if(lp&(1ll<<30)) return 0;
         if(wp==VK_ESCAPE) command(Quit);
-        else if(wp>='1' && wp<'1'+sceneCount) command(Scene0+int(wp)-'1');
+        else if(const int i=sceneForKey(wp);i>=0) command(selectSceneCommand(i));
         else if(wp==VK_LEFT || wp==VK_RIGHT)
-            command(Scene0+(int(cfg.scene)+sceneCount+(wp==VK_LEFT?-1:1))%sceneCount);
+            command(selectSceneCommand((int(cfg.scene)+sceneCount+(wp==VK_LEFT?-1:1))%sceneCount));
         else if(wp==VK_SPACE) command(Toggle);
         else if(opts.chibiPreview && wp==VK_TAB) {
             if(policy.state()==State::Active) demo.theme=(demo.theme+1)%3;
@@ -488,10 +648,12 @@ LRESULT Engine::message(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(opts.preview) showMenu();
         return 0;
     case trayEvent:
-        if(lp==WM_RBUTTONUP || lp==WM_LBUTTONUP) showMenu();
+        if(lp==WM_RBUTTONUP) showMenu();
+        else if(lp==WM_LBUTTONUP) showQuick();
         return 0;
     case applyMsg: command(int(wp),lp==1?0:lp==2?1:-1); return 0;
     case queryMsg:
+        if(wp==sceneCapacityQuery) return sceneCount;
         switch(wp) {
         case 0: return int(policy.state());
         case 1: return LRESULT(frames);
@@ -567,6 +729,7 @@ int Engine::run() {
         int budget=128;
         while(!closing && budget-- && PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) {
             if(msg.message==WM_QUIT) { closing=true; break; }
+            if(quick && IsWindowVisible(quick) && IsDialogMessageW(quick,&msg)) continue;
             TranslateMessage(&msg); DispatchMessageW(&msg);
         }
         if(closing) break;
@@ -600,6 +763,7 @@ int Engine::run() {
     }
     closing=true;
     pet.close();
+    if(quick) DestroyWindow(quick);
     if(!opts.preview) updateTray(true);
     closeSurface();
     if(display) UnregisterPowerSettingNotification(display);
@@ -631,8 +795,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int) {
             int request=app.opts.petOnly?PetShow:app.opts.petRequest==PetShow?WithWallpaper:
                           app.opts.petRequest==PetHide?PetHide:Menu;
             if(!app.opts.petOnly && app.opts.sceneRequest>=0) {
-                request=(app.opts.petRequest==PetShow?LaunchPair0:
-                         app.opts.petRequest==PetHide?LaunchSolo0:LaunchScene0)+app.opts.sceneRequest;
+                request=launchSceneCommand(app.opts.sceneRequest,app.opts.petRequest==PetShow?SceneLaunch::Pair:
+                           app.opts.petRequest==PetHide?SceneLaunch::Solo:SceneLaunch::Keep);
             }
             // The first launcher may have acquired the mutex a few milliseconds
             // before it creates its controller. Wait only on duplicate launches.
@@ -640,6 +804,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int) {
             for(int retry=0;!target && retry<50;++retry) {
                 Sleep(20);
                 target=FindWindowW(controlClass,nullptr);
+            }
+            if(!app.opts.petOnly && app.opts.sceneRequest>=legacyScenes && target) {
+                DWORD_PTR capacity=0;
+                if(!SendMessageTimeoutW(target,queryMsg,sceneCapacityQuery,0,SMTO_ABORTIFHUNG,1500,&capacity) ||
+                   capacity<=static_cast<DWORD_PTR>(app.opts.sceneRequest)) return 5;
             }
             return remote(target,request,app.opts.styleRequest);
         }

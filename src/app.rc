@@ -2,8 +2,8 @@
 101 ICON "drift.ico"
 1 RT_MANIFEST "app.manifest"
 1 VERSIONINFO
-FILEVERSION 1,8,0,0
-PRODUCTVERSION 1,8,0,0
+FILEVERSION 1,9,0,0
+PRODUCTVERSION 1,9,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -12,7 +12,8 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "FileDescription", "PixelDrift - Interactive Wallpaper and Pet\0"
-      VALUE "FileVersion", "1.8.0\0"
+      VALUE "FileVersion", "1.9.0\0"
+      VALUE "ProductVersion", "1.9.0\0"
       VALUE "ProductName", "PixelDrift\0"
       VALUE "OriginalFilename", "PixelDrift.exe\0"
     END

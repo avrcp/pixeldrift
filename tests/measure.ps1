@@ -4,7 +4,7 @@
 param(
     [ValidateRange(5,300)][int]$Seconds=20,
     [ValidateSet('auto','gdi','gpu','layer')][string[]]$Backend=@('auto'),
-    [ValidateSet('harbor','snow','tide','aurora','silk','eclipse','koi','sect','moonvale')][string]$Scene='harbor',
+    [ValidateSet('harbor','snow','tide','aurora','silk','eclipse','koi','sect','moonvale','wheatnight','matrixrain','matrixalley','matrixgrid','nightlaunch','signals','signals-silk')][string]$Scene='harbor',
     [ValidateSet(6,12,20,30)][int]$Fps=12,
     [switch]$WithPet,
     [ValidateSet('pixel','smooth')][string]$PetStyle='smooth'
